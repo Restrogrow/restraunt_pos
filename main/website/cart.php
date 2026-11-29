@@ -4423,6 +4423,35 @@ function lookupDeliveryZone(postcode) {
     .catch(function() {});
 }
 
+// The live fee of the rider the restaurant will book (api/delivery_quote.php), for a restaurant that
+// passes it on to the customer. It replaces the km / zone charge worked out above, because that is what
+// api/process_website_order.php will bill. Nothing priced, or the company is slow: the page keeps the
+// restaurant's own charge and says so — a delivery company is never allowed to hold up ordering.
+var riderFeeToken = 0;
+function lookupRiderFee(lat, lng) {
+  var mine = ++riderFeeToken;
+  var rid = document.querySelector('meta[name=restaurant-id]')?.content || '';
+  if (!rid || !lat || !lng) return;
+  fetch('../api/delivery_quote.php?restaurant_id=' + encodeURIComponent(rid) +
+        '&lat=' + encodeURIComponent(lat) + '&lng=' + encodeURIComponent(lng))
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      if (mine !== riderFeeToken) return;                                       // the address changed meanwhile
+      if (!(res && res.success && res.pass_charge)) return;                     // this restaurant doesn't pass it on
+      if (String(document.getElementById('chkAddressLat')?.value || '') !== String(lat)) return;
+      var infoEl = document.getElementById('deliveryInfo');
+      if (res.charge === null || res.charge === undefined) {
+        if (infoEl && res.message) infoEl.innerHTML += '<div style="margin-top:6px;font-size:13px;color:#6b7280;">' + esc(res.message) + '</div>';
+        return;
+      }
+      var zoneIdEl = document.getElementById('deliveryZoneId');
+      if (zoneIdEl) zoneIdEl.value = '';                                        // the rider's fee, not a zone's
+      setDeliveryCharge(res.charge);
+      if (infoEl) infoEl.innerHTML += '<div style="margin-top:6px;font-size:13px;">Delivery by rider: <strong>' + getCurrency() + res.charge.toFixed(2) + '</strong></div>';
+    })
+    .catch(function() {});
+}
+
 // Shared by both the text-search autocomplete and the map picker
 function applySelectedAddress(lat, lng, formatted, postcode) {
   var addrInput = document.getElementById('google-places-autocomplete');
@@ -4438,6 +4467,7 @@ function applySelectedAddress(lat, lng, formatted, postcode) {
   var q = deliveryQuote(lat, lng);
   setDeliveryCharge(q.charge);
   lookupDeliveryZone(postcode || '');
+  lookupRiderFee(lat, lng);
 
   // Show delivery info with selected address
   var infoEl = document.getElementById('deliveryInfo');

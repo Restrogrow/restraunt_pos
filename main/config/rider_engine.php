@@ -37,7 +37,8 @@ if (!function_exists('riderEnsure')) {
         $add = [
             'rider_staff_id' => 'INT NULL', 'assigned_at' => 'DATETIME NULL', 'cod_amount' => 'DECIMAL(10,2) NULL',
             'cod_collected_at' => 'DATETIME NULL', 'cash_settled_at' => 'DATETIME NULL', 'cash_settled_by' => 'VARCHAR(100) NULL',
-            // delivery booked with an outside app (Uber, Rapido, Porter…): api/delivery_partner.php
+            // delivery booked with an outside app (Uber, Rapido, Porter…): api/delivery_partner.php,
+            // or with a company we book through its API (Borzo, Shiprocket Quick): config/quick_delivery.php
             'partner' => 'VARCHAR(30) NULL', 'partner_track_url' => 'VARCHAR(500) NULL',
         ];
         foreach ($add as $c => $def) {
@@ -144,7 +145,7 @@ if (!function_exists('riderEnsure')) {
         if (!empty($f['open'])) {
             $w[] = 'd.rider_staff_id IS NULL'; $w[] = "COALESCE(d.delivery_status, 'Pending') IN ('Pending', 'Preparing', 'Assigned')";
             $w[] = "o.order_status IN ('Accepted', 'Preparing', 'Ready')"; $w[] = 'd.qr_token IS NULL';
-            $w[] = "COALESCE(d.partner, '') = ''";   // not already with a delivery app or Shiprocket Quick
+            $w[] = "COALESCE(d.partner, '') = ''";   // not already with a delivery app or a booked rider
         }
         if (!empty($f['active'])) {
             $w[] = "o.order_status NOT IN ('Cancelled', 'Rejected', 'Completed', 'Scheduled')";
@@ -207,8 +208,9 @@ if (!function_exists('riderEnsure')) {
             if (in_array($order['order_status'], ['Cancelled', 'Rejected', 'Completed'], true)) throw new Exception('This order is already ' . strtolower($order['order_status']));
             $t = riderTrackingRow($conn, $rid, $orderId);
             if ($t['delivery_status'] === 'Delivered') throw new Exception('This order is already delivered');
-            // a Shiprocket Quick rider (config/quick_delivery.php) is cancelled there, not replaced here
-            if (($t['partner'] ?? '') === 'shiprocket') throw new Exception('A Shiprocket Quick rider has this order. Cancel that rider first (Order details › Delivery).');
+            // a rider booked through a company's API (config/quick_delivery.php) is cancelled there, not replaced here
+            require_once __DIR__ . '/delivery_providers.php';
+            if (dpBookedRide($conn, $orderId, $t['partner'] ?? null)) throw new Exception('A ' . dpName((string)$t['partner']) . ' rider has this order. Cancel that rider first (Order details › Delivery).');
             if ($staffId === 0) {
                 if (in_array($t['delivery_status'], ['Picked_Up', 'In_Transit'], true)) throw new Exception('The rider already has the food. Assign another rider instead.');
                 $conn->prepare("UPDATE delivery_tracking SET rider_staff_id = NULL, rider_name = NULL, rider_phone = NULL, assigned_at = NULL, delivery_status = 'Pending' WHERE id = ?")->execute([$t['id']]);

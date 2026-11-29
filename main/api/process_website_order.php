@@ -1092,6 +1092,26 @@ $conn->beginTransaction();
     }
     // --- End loyalty points verification ---
 
+    // --- The customer pays the rider's fee (server-authoritative) ---
+    // When the restaurant has that on (Order details › Delivery › Delivery settings), the live price
+    // from its delivery company replaces the restaurant's own km / zone charge worked out above. The
+    // cart has usually just asked for the same drop, so this is served from qd_quotes without another
+    // round trip; out of the service area, or the company is slow or down, and the restaurant's own
+    // charge simply stands — a delivery company must never be able to stop an order being placed.
+    $quick_delivery_charge = null;
+    if ($order_type === 'Delivery') {
+        try {
+            require_once __DIR__ . '/../config/quick_delivery.php';
+            $quick_delivery_charge = qdCustomerCharge($conn, $restaurant_id, [
+                'address' => $customer_address, 'lat' => $address_lat, 'lng' => $address_lng,
+                'phone' => $customer_phone, 'name' => $customer_name, 'total' => (float)$total,
+            ]);
+            if ($quick_delivery_charge) $delivery_charge = (float)$quick_delivery_charge['charge'];
+        } catch (Throwable $e) {
+            error_log('process_website_order quick delivery charge: ' . $e->getMessage());
+        }
+    }
+
     // --- VIP membership: % off the food and free delivery (server-authoritative) ---
     $vip_discount = 0.0;
     $vip_free_delivery = false;

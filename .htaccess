@@ -21,13 +21,16 @@ RewriteRule ^(docs|tests|scripts)(/|$) - [F,L]
 # endpoints keep working on www so nothing that posts to www breaks.
 RewriteCond %{HTTP_HOST} ^www\.restrogrow\.com$ [NC]
 RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
-RewriteCond %{REQUEST_URI} !^/(main|mcp|api|\.well-known)(/|$)
+RewriteCond %{REQUEST_URI} !^/(main|mcp|api|webhooks|\.well-known)(/|$)
 RewriteRule ^(.*)$ https://restrogrow.com/$1 [R=301,L]
 
 # AI apps (ChatGPT, Claude): the MCP server and its OAuth discovery documents (main/mcp, main/oauth)
 RewriteRule ^mcp/?$ main/mcp/server.php [L]
 # Developer REST API with owners' API keys (main/api/v1/index.php, docs at /developers)
 RewriteRule ^api/v1/?(.*)$ main/api/v1/index.php?route=$1 [L,QSA]
+# A delivery company telling us where a rider is (config/quick_delivery.php). The address goes in the
+# company's own dashboard: Borzo › Cabinet › Integration › "Callback URL for statuses receiving".
+RewriteRule ^webhooks/borzo/?$ main/api/borzo_hook.php [L]
 RewriteRule ^\.well-known/oauth-protected-resource(/mcp)?/?$ main/oauth/metadata.php?doc=resource [L]
 RewriteRule ^\.well-known/(oauth-authorization-server|openid-configuration)(/.*)?$ main/oauth/metadata.php?doc=server [L]
 

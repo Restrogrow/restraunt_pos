@@ -21,6 +21,7 @@
 | `main/config/` | Session, env loader, email, push notifications, rate limit, validation |
 | `main/database/` | SQL schemas, migration scripts, `full_database_dump.sql` for initial import |
 | `main/delivery/` | Rider delivery tracking page |
+| `main/config/delivery/` | One file per delivery company we book riders through (Borzo, Shiprocket Quick) |
 
 ## Routing
 
@@ -189,6 +190,71 @@ page only has to include `header.php` like the others.
   only through `roomPhotoStore()` (`config/rooms.php`), shared with the Rooms page's own upload: `save_type` in
   `api/rooms_admin.php` filters `room_types.photos` through `roomPhotoValid()` on every save, so a photo written any
   other way looks fine until the owner next edits that room and then silently disappears.
+
+## Quick delivery: a rider booked for a delivery order
+
+- **One contract, more than one company.** `main/config/delivery_providers.php` holds the contract and the
+  registry (`DP_PROVIDERS`); a company is a **driver** of six functions in `main/config/delivery/<id>.php`
+  (`configured`, `quote`, `book`, `cancel`, `fetch`, `map`) and knows nothing about our tables. Borzo and
+  Shiprocket Quick are the two. A third is one new file plus one line in `DP_PROVIDERS`.
+- **`main/config/quick_delivery.php` is the orchestrator** and the only code that calls a driver: the
+  `qd_bookings` row (which is also the per-order lock), the `delivery_tracking` row the order screens and
+  the customer's tracking page read, the order's own Picked up → On the way → Delivered through
+  `riderAdvance()`, booking by itself, retries, and the fallback to the second company (`qdChain()`).
+  It also still holds Shiprocket's login, token and pickup address, which Super Admin's page uses.
+- A driver returns where a ride is as a **DP_MAP** (`dpMap()`): one of `DP_STATES` plus the company's own
+  words as the label. `qdApplyStatus()` turns that into our steps — so "rider at the restaurant" shows as
+  Borzo's own wording on an Assigned delivery, rather than a status we invented.
+- **Money the platform spends.** One RestroGrow account per company pays for every ride from its wallet, so
+  Super Admin switches it on per restaurant and picks the company (`main/superadmin/quick_delivery.php`);
+  we bill the restaurant on. `qd_bookings.rate` is what the ride cost us, `charged` what the customer paid
+  for it (`markup_pct`), `cancel_fee` a cancellation charge the company **named** — never a figure inferred
+  from an order's price.
+- **Borzo** (`main/config/delivery/borzo.php`, prefix `brz` — `bz` collides with PHP's bzip2 functions):
+  `X-DV-Auth-Token` on every call, `POST /calculate-order`, `POST /create-order` (point 1 = restaurant,
+  point 2 = customer, `vehicle_type_id` 8, pickup time = now + the restaurant's prep minutes in IST),
+  `POST /cancel-order`, `GET /orders`. `BORZO_ENVIRONMENT` decides test or production, so a half-finished
+  setup can never book a real rider. **/create-order is never sent twice**: one try, then a lookup for an
+  answer that was lost.
+- **What the test server actually does, checked 29 Nov 2026 (orders 334124 / 334125) — the docs page
+  truncates, so these were found by asking it:**
+  - A **point has no `status`** of its own. The courier having been there is `courier_visit_datetime`, and
+    only the **drop** point carries a nested `delivery` leg (`{"status":"planned"|"active"|"completed"|
+    "canceled"}`). `brzPointVisited()` reads those. The first version read `points[].status`, which does
+    not exist — rides would have jumped from "rider booked" straight to "delivered".
+  - `point_type` is `"plain"` on both points, so it never says which is the restaurant. **Order decides:**
+    point 1 is the pickup, the last is the drop.
+  - `GET /orders` filters on `order_id`, `status` and `count` only — `client_order_id` and `order_name`
+    both answer `"unknown"`. So `brzFindExisting()` fetches the newest `BRZ_RECENT_SCAN` orders and
+    matches on the `client_order_id` we put on every point.
+  - **Cash collection (`taking_amount`) is off for our account**: Borzo answers
+    `taking_amount: not_allowed` and refuses the **whole** booking rather than ignoring the amount. So
+    `BORZO_COD` is off by default, `dpCanCollectCash()` is part of the provider contract, and `qdBlocker()`
+    keeps cash-on-delivery orders away from a company that cannot collect — a rider nobody asked to take
+    the money is the restaurant out of pocket. Set `BORZO_COD=1` once Borzo switch it on.
+  - Borzo's refusals are nested with a null per point that was fine
+    (`{"parameter_errors":{"points":[null,{"taking_amount":["not_allowed"]}]}}`), so `brzFlattenErrors()`
+    rebuilds the path before `brzFieldName()` puts it into words. Flattening it naively gives
+    "points: not_allowed", which tells an owner nothing.
+- **Webhooks:** Borzo → `/webhooks/borzo` (`main/api/borzo_hook.php`), signature `X-DV-Signature` =
+  HMAC-SHA256 of the **raw** body with the Callback Secret Key; no secret set means nothing is accepted.
+  Shiprocket → `main/api/quick_delivery_hook.php` (`x-api-key`). An **order** callback carries both points
+  and is read as it stands; a **delivery** callback is about one point and never says which, so it only
+  updates the rider and then asks Borzo for the whole order — reading its "completed" as delivered would
+  complete orders with the food still on the counter.
+- `main/cron/quick_delivery.php` every 2 minutes books what is due **and** re-checks every live ride, so a
+  webhook that never arrives costs minutes rather than the delivery.
+- **The customer paying the rider's fee** is per restaurant (`pass_charge` + `markup_pct`). The cart asks
+  `main/api/delivery_quote.php` when the drop is picked; `api/process_website_order.php` works the same
+  figure out again (server-authoritative) just before the VIP free-delivery rule. Both go through
+  `qdCustomerCharge()`, which remembers an answer per drop in `qd_quotes` for ten minutes — so checkout
+  usually costs no round trip — and returns null on anything unexpected, leaving the restaurant's own km /
+  zone charge in place. A delivery company must never be able to stop an order being placed.
+- A company we book through its API is **not** also one of the copy-paste apps in
+  `main/api/delivery_partner.php`: `deliveryManualApps()` removes it, so one order can't have two riders.
+  Use `dpBookedRide()` (a real `qd_bookings` row), not `dpIsManaged()`, before refusing to let someone
+  change a delivery — `partner = 'borzo'` rows also exist from the old type-it-in-by-hand flow.
+- Never for the demo restaurant, India only, and the drop needs a map pin.
 
 ## Printing bills
 

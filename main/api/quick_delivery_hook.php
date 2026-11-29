@@ -1,15 +1,19 @@
 <?php
 /**
- * Shiprocket → RestroGrow: tracking updates for Shiprocket Quick rides (config/quick_delivery.php).
- * Set in Shiprocket › Settings › API › Webhooks: this URL, and the security token =
- * QUICK_DELIVERY_WEBHOOK_TOKEN in .env (sent as the x-api-key header). Shiprocket refuses URLs with
- * "shiprocket", "kartrocket", "sr" or "kr" in them, hence the name.
+ * Shiprocket → RestroGrow: tracking updates for Shiprocket Quick rides (config/delivery/shiprocket.php,
+ * orchestrated by config/quick_delivery.php). Set in Shiprocket › Settings › API › Webhooks: this URL,
+ * and the security token = QUICK_DELIVERY_WEBHOOK_TOKEN in .env (sent as the x-api-key header).
+ * Shiprocket refuses URLs with "shiprocket", "kartrocket", "sr" or "kr" in them, hence the name.
  *
  * Body: {awb, current_status, shipment_status, order_id, sr_order_id, scans[], …}. Answers 200 once the
  * token is right, even for a ride that isn't ours, so Shiprocket doesn't retry it.
+ *
+ * Borzo has its own endpoint (api/borzo_hook.php, /webhooks/borzo): the two companies sign their
+ * callbacks differently, so each gets its own door, and both end at qdApplyStatus().
  */
 header('Content-Type: application/json; charset=UTF-8');
 require_once __DIR__ . '/../config/quick_delivery.php';
+require_once __DIR__ . '/../config/delivery/shiprocket.php';
 
 function qdHookOut(int $code, string $msg): void { http_response_code($code); echo json_encode(['ok' => $code === 200, 'message' => $msg]); exit; }
 
@@ -34,7 +38,8 @@ try {
     $st->execute([$awb !== '' ? $awb : $srOrder]);
     $b = $st->fetch(PDO::FETCH_ASSOC);
     if (!$b) qdHookOut(200, 'Not ours');
-    qdApplyStatus($conn, $b, $status);
+    // the same shape srDriverFetch() returns, so one map() reads both
+    qdApplyStatus($conn, $b, srMap(['status' => $status, 'agent' => [], 'track_url' => '']));
     qdHookOut(200, 'OK');
 } catch (Throwable $e) {
     error_log('quick_delivery_hook: ' . $e->getMessage());

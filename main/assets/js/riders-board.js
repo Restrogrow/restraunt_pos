@@ -62,6 +62,35 @@
   }
   function pill(st) { var s = STEP[st] || STEP.Pending; return '<span class="rb-pill" style="background:' + s[1] + '">' + s[0] + '</span>'; }
 
+  // ── Deliveries booked through a delivery company (api/quick_delivery.php?report=1) ──
+  // Shown whether or not the restaurant uses its own riders: the two are independent of each other.
+  var R = null;
+  function loadReport() {
+    return fetch('../api/quick_delivery.php?report=1', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { R = d && d.success && d.enabled ? d : null; draw(); })
+      .catch(function () { /* offline: the rest of the page still works */ });
+  }
+  function reportCard() {
+    if (!R || !R.report) return '';
+    var r = R.report;
+    if (!r.deliveries && !r.failed && !r.cancelled) return '';
+    var by = (r.by_provider || []).map(function (p) {
+      return esc(p.name) + ': ' + p.deliveries + ' · ' + money(p.spend) + (p.failed ? ' · ' + p.failed + ' failed' : '');
+    }).join(' &nbsp;·&nbsp; ');
+    return '<div class="rb-card"><h3>' + ic('receipt_long') + 'Riders you booked <span style="color:#6b7280;font-weight:600">last 30 days</span></h3>' +
+      '<div class="rb-stats" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr))">' +
+        '<div class="rb-stat"><b>' + r.deliveries + '</b><small>deliveries</small></div>' +
+        '<div class="rb-stat"><b>' + money(r.spend) + '</b><small>total spend</small></div>' +
+        '<div class="rb-stat"><b>' + money(r.avg_cost) + '</b><small>per delivery</small></div>' +
+        (r.charged ? '<div class="rb-stat"><b>' + money(r.charged) + '</b><small>customers paid</small></div>' : '') +
+        '<div class="rb-stat"><b>' + (r.failed + r.cancelled) + '</b><small>failed or cancelled</small></div>' +
+      '</div>' +
+      (r.cancel_fees ? '<p class="rb-help" style="margin-top:8px">Cancellation charges in this period: <b>' + money(r.cancel_fees) + '</b>.</p>' : '') +
+      (by ? '<p class="rb-help" style="margin-top:8px">' + by + '</p>' : '') +
+    '</div>';
+  }
+
   // ── Delivery › Riders ──
   function draw() {
     var root = $('rbRoot');
@@ -69,7 +98,8 @@
     if (D.enabled === false) {
       root.innerHTML = '<div class="rb-card"><div class="rb-empty" style="display:grid;gap:12px;justify-items:center"><b style="font-size:1rem;color:#111827">Own riders are switched off</b>' +
         'Turn on "We deliver with our own riders" to add riders, assign deliveries and settle their cash.' +
-        (D.can_change ? '<button class="rb-btn pri" type="button" data-rb-own="1">' + ic('two_wheeler') + 'Turn on own riders</button>' : '') + '</div></div>';
+        (D.can_change ? '<button class="rb-btn pri" type="button" data-rb-own="1">' + ic('two_wheeler') + 'Turn on own riders</button>' : '') + '</div></div>' +
+        reportCard();   // riders booked through a delivery company don't need own riders switched on
       return;
     }
     var riders = D.riders || [], dels = D.deliveries || [];
@@ -86,6 +116,7 @@
         '<div><b style="font-weight:600">' + who + '</b><small>' + (d.cod_due > 0 ? 'Collect ' + money(d.cod_due) + ' cash' : d.payment_status === 'Paid' ? 'Paid' : 'Online, payment pending') + ' · order ' + esc(String(d.order_status).toLowerCase()) + '</small></div>' +
         '<div>' + (riders.length && ['Picked_Up', 'In_Transit'].indexOf(d.delivery_status) === -1 ? '<select class="rb-sel" data-rb-assign="' + d.id + '">' + riderOptions(riders, d.rider_staff_id) + (d.rider_staff_id ? '<option value="0">Take it back</option>' : '') + '</select>' : '') + '</div></div>';
     }).join('') : '<div class="rb-empty">No delivery orders under way.</div>') + '</div>';
+    html += reportCard();
     root.innerHTML = html;
   }
 
@@ -102,6 +133,7 @@
     if (!root) return;
     if (!D) root.innerHTML = '<div class="rb-empty">Loading riders…</div>';
     load();
+    loadReport();
     clearInterval(timer);
     timer = setInterval(function () {
       var page = $('ridersPage');

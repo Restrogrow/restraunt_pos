@@ -357,7 +357,7 @@ require_once __DIR__ . '/../config/countries.php';
         </a>
         <a class="menu-link" href="quick_delivery.php">
           <span class="material-symbols-rounded icon">two_wheeler</span>
-          <span class="text">Shiprocket Quick</span>
+          <span class="text">Quick delivery</span>
         </a>
         <a class="menu-link" href="signup_links.php">
           <span class="material-symbols-rounded icon">person_add</span>

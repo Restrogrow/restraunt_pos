@@ -1,8 +1,11 @@
 <?php
 /**
- * Shiprocket Quick (config/quick_delivery.php): books the riders that are due (a restaurant that books
- * by itself, when an order was accepted or got ready on a screen that didn't book it) and follows live
- * rides (picked up, on the way, delivered). Every 2 minutes:
+ * Quick delivery (config/quick_delivery.php), for every delivery company: books the riders that are due
+ * (a restaurant that books by itself, when an order was accepted or got ready on a screen that didn't
+ * book it) and follows live rides (picked up, on the way, delivered).
+ *
+ * It is also the backup for the companies' webhooks: every live ride is asked about directly, so a
+ * callback that never arrives costs minutes rather than the delivery. Every 2 minutes:
  *   /usr/bin/php <HOME>/main/cron/quick_delivery.php
  */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit('CLI only'); }

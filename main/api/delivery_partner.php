@@ -22,6 +22,17 @@ function partnerOut(array $d, int $code = 200): void { http_response_code($code)
 const DELIVERY_PARTNERS = ['uber' => 'Uber', 'rapido' => 'Rapido', 'porter' => 'Porter', 'borzo' => 'Borzo', 'ola' => 'Ola', 'other' => 'Other'];
 
 require_once __DIR__ . '/../config/rider_engine.php';
+require_once __DIR__ . '/../config/delivery_providers.php';
+
+/**
+ * The apps staff open and type the driver into by hand. A company this server books through its API
+ * (Borzo) leaves the list: there is a "Book rider" button for it above, and two routes writing the same
+ * `delivery_tracking.partner` would make "who has this order?" unanswerable.
+ */
+function deliveryManualApps(): array
+{
+    return array_diff_key(DELIVERY_PARTNERS, dpConfiguredProviders());
+}
 if (!isLoggedIn() || empty($_SESSION['restaurant_id'])) partnerOut(['success' => false, 'message' => 'Please log in again.'], 401);
 if (!riderCanDispatch()) partnerOut(['success' => false, 'message' => 'Only the owner, a manager or the cashier can book a delivery.'], 403);
 $rid = (string)$_SESSION['restaurant_id'];
@@ -35,15 +46,20 @@ try {
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $st = $conn->prepare('SELECT partner, rider_name, rider_phone, partner_track_url, delivery_status, rider_staff_id FROM delivery_tracking WHERE order_id = ? AND restaurant_id = ? LIMIT 1');
-        $st->execute([(int)($_GET['order_id'] ?? 0), $rid]);
+        $orderId = (int)($_GET['order_id'] ?? 0);
+        $st->execute([$orderId, $rid]);
         $t = $st->fetch(PDO::FETCH_ASSOC) ?: [];
-        partnerOut(['success' => true, 'partners' => DELIVERY_PARTNERS, 'delivery' => [
-            'partner' => (string)($t['partner'] ?? ''),
+        $partner = (string)($t['partner'] ?? '');
+        partnerOut(['success' => true, 'partners' => deliveryManualApps(), 'delivery' => [
+            'partner' => $partner,
             'rider_name' => (string)($t['rider_name'] ?? ''),
             'rider_phone' => (string)($t['rider_phone'] ?? ''),
             'track_url' => (string)($t['partner_track_url'] ?? ''),
             'status' => (string)($t['delivery_status'] ?? ''),
             'own_rider' => !empty($t['rider_staff_id']),
+            // a rider we booked through a company's API: the card above owns it, this part shows a note
+            'booked_ride' => dpBookedRide($conn, $orderId, $partner),
+            'booked_name' => dpIsManaged($partner) ? dpName($partner) : '',
         ]]);
     }
 
@@ -51,7 +67,8 @@ try {
     if (!is_array($in)) $in = $_POST;
     $orderId = (int)($in['order_id'] ?? 0);
     $partner = strtolower(trim((string)($in['partner'] ?? '')));
-    if ($partner !== '' && !isset(DELIVERY_PARTNERS[$partner])) partnerOut(['success' => false, 'message' => 'Pick a delivery app from the list.'], 400);
+    $apps = deliveryManualApps();
+    if ($partner !== '' && !isset($apps[$partner])) partnerOut(['success' => false, 'message' => 'Pick a delivery app from the list.'], 400);
     $name = mb_substr(trim((string)($in['rider_name'] ?? '')), 0, 100);
     $phone = mb_substr(preg_replace('/[^\d+ ]/', '', (string)($in['rider_phone'] ?? '')), 0, 20);
     $url = trim((string)($in['track_url'] ?? ''));
@@ -69,8 +86,8 @@ try {
         $t = riderTrackingRow($conn, $rid, $orderId);
         if ($t['delivery_status'] === 'Delivered' && $partner !== '') throw new InvalidArgumentException('This order is already delivered');
         if ($partner !== '' && !empty($t['rider_staff_id'])) throw new InvalidArgumentException('One of your own riders has this order. Take it back from the rider first.');
-        // a Shiprocket Quick rider (api/quick_delivery.php) is changed only there
-        if (($t['partner'] ?? '') === 'shiprocket') throw new InvalidArgumentException('A Shiprocket Quick rider has this order. Cancel that rider first.');
+        // a rider booked through a company's API (api/quick_delivery.php) is changed only there
+        if (dpBookedRide($conn, $orderId, $t['partner'] ?? null)) throw new InvalidArgumentException('A ' . dpName((string)$t['partner']) . ' rider has this order. Cancel that rider first.');
 
         if ($partner === '') {
             $conn->prepare('UPDATE delivery_tracking SET partner = NULL, partner_track_url = NULL, rider_name = NULL, rider_phone = NULL WHERE id = ?')->execute([$t['id']]);
