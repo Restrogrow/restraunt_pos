@@ -76,12 +76,23 @@ mb_regex_encoding('UTF-8');
 // Auto-detect if running on Hostinger server
 // On Hostinger: connects via localhost (internal MySQL socket) to production DB
 // On local XAMPP: connects via localhost to local MySQL with imported data
+//
+// **Where the files are decides it, not the address asked for.** A cron runs from the command line,
+// where there is no SERVER_NAME and no HTTP_HOST at all, so the host checks below can never match: every
+// cron fell through to the local XAMPP settings (menuwebsite_db as root), failed to connect and died
+// before its first line of work. The website was fine, so nothing ever showed it — eleven jobs in
+// hPanel, not one of them running since the day they were added (found 29 Nov 2026). The same hole hit
+// a restaurant on its own custom domain, whose SERVER_NAME is neither restrogrow.com nor hstgr.io.
+// Hostinger keeps an account's files under /home/u<digits>/, which is true for the web and the command
+// line alike; a local copy is somewhere else entirely, so it still gets the local settings.
+$rg_app_path = str_replace('\\', '/', __DIR__);
 $is_hostinger_server = (
-    isset($_SERVER['SERVER_NAME']) && 
-    (strpos($_SERVER['SERVER_NAME'], 'hstgr.io') !== false || 
-     strpos($_SERVER['SERVER_NAME'], 'restrogrow.com') !== false ||
-     strpos($_SERVER['HTTP_HOST'] ?? '', 'hstgr.io') !== false ||
-     strpos($_SERVER['HTTP_HOST'] ?? '', 'restrogrow.com') !== false)
+    preg_match('#^/home/u\d+/#', $rg_app_path) === 1
+    || (isset($_SERVER['SERVER_NAME']) &&
+        (strpos($_SERVER['SERVER_NAME'], 'hstgr.io') !== false ||
+         strpos($_SERVER['SERVER_NAME'], 'restrogrow.com') !== false ||
+         strpos($_SERVER['HTTP_HOST'] ?? '', 'hstgr.io') !== false ||
+         strpos($_SERVER['HTTP_HOST'] ?? '', 'restrogrow.com') !== false))
 );
 
 // 🔐 CREDENTIALS READ FROM ENVIRONMENT VARIABLES (via .env file)
