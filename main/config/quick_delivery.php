@@ -217,7 +217,14 @@ function qdChain(PDO $conn, string $rid): array
     foreach ([$s['provider'], $s['fallback_provider']] as $p) {
         if ($p !== '' && dpConfigured($p) && !in_array($p, $chain, true)) $chain[] = $p;
     }
-    if (!$chain) $chain = array_keys(dpConfiguredProviders());
+    if ($chain) return $chain;
+    // Nothing chosen for this restaurant: every company that is set up — except one still pointed at
+    // its own test server. A ride booked there does not exist, so a real customer would be told a rider
+    // was coming and nobody would ever arrive. Super Admin picks a test company for a restaurant by
+    // hand when it wants to try one.
+    foreach (dpConfiguredProviders() as $p => $name) {
+        if (!dpInTestMode($p)) $chain[] = $p;
+    }
     return $chain;
 }
 
@@ -557,7 +564,13 @@ function qdBlocker(PDO $conn, string $rid, array $o): string
     if ($rid === DEMO_RESTAURANT_ID) return 'The demo restaurant never books real riders.';
     if (!dpConfiguredProviders()) return 'No delivery company is set up on this server yet.';
     if (!qdSettings($conn, $rid)['enabled']) return 'Quick delivery isn\'t switched on for this restaurant. Ask RestroGrow support.';
-    if (!qdChain($conn, $rid)) return 'The delivery company chosen for this restaurant isn\'t set up on this server.';
+    if (!qdChain($conn, $rid)) {
+        return qdSettings($conn, $rid)['provider'] !== ''
+            ? 'The delivery company chosen for this restaurant isn\'t set up on this server.'
+            // every company here is still pointed at its own test server, so a booking would be a rider
+            // that does not exist; Super Admin has to pick one deliberately to try it
+            : 'No delivery company is ready for real orders yet. Ask RestroGrow support.';
+    }
     $r = qdRestaurant($conn, $rid);
     if (!restaurantIsIndia((string)($r['country'] ?? ''))) return 'Quick delivery works only in India.';
     if (($o['order_type'] ?? '') !== 'Delivery') return 'Only delivery orders get a rider.';

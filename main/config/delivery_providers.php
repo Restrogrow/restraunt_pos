@@ -112,6 +112,22 @@ if (!defined('DP_STATES')) {
     }
 
     /**
+     * Is this company still pointed at its own test server?
+     *
+     * A ride booked there does not exist: no rider comes, and the customer waits for nobody. So a
+     * company in test mode is never picked by "whichever is set up" (qdChain) — Super Admin has to
+     * choose it for a restaurant deliberately, which is how the one pilot restaurant gets tested.
+     * Optional in the contract; a driver that says nothing is taken to be live.
+     */
+    function dpInTestMode(string $provider): bool
+    {
+        $d = dpDriver($provider);
+        if (!$d || !isset($d['test_mode'])) return false;
+        try { return is_callable($d['test_mode']) ? (bool)$d['test_mode']() : (bool)$d['test_mode']; }
+        catch (Throwable $e) { return true; }   // cannot tell: treat it as test, which is the safe way round
+    }
+
+    /**
      * Can this company collect the customer's cash for us, and pay it back?
      *
      * Optional in the contract: a driver that says nothing is taken to be able to (which is how

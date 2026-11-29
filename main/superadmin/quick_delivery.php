@@ -151,12 +151,16 @@ $rides = $conn->query("SELECT b.*, o.order_number, u.restaurant_name FROM qd_boo
     LEFT JOIN orders o ON o.id = b.order_id LEFT JOIN users u ON u.restaurant_id = b.restaurant_id
     ORDER BY b.id DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
 $cronAt = (string)$conn->query("SELECT v FROM sa_settings WHERE k = 'qd_cron_at'")->fetchColumn();
+$cronError = (string)$conn->query("SELECT v FROM sa_settings WHERE k = 'qd_cron_error'")->fetchColumn();
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+// /main — where the API files live
 $appRoot = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME']))), '/');
+// the site itself ('' on a domain of its own, /menuwebsite on a developer's XAMPP). /webhooks/borzo is
+// a .htaccess address at the **site** root, not under /main: pasting /main/webhooks/borzo into Borzo
+// would have every callback 404 and no status would ever arrive.
+$siteRoot = rtrim(str_replace('\\', '/', dirname($appRoot)), '/');
 $srHook = $scheme . '://' . $_SERVER['HTTP_HOST'] . $appRoot . '/api/quick_delivery_hook.php';
-// /webhooks/borzo is the .htaccess address; the file itself answers too, which is what a local
-// computer without mod_rewrite needs
-$bzHook = $scheme . '://' . $_SERVER['HTTP_HOST'] . ($appRoot === '' ? '' : $appRoot) . '/webhooks/borzo';
+$bzHook = $scheme . '://' . $_SERVER['HTTP_HOST'] . $siteRoot . '/webhooks/borzo';
 $srHookToken = trim((string)env('QUICK_DELIVERY_WEBHOOK_TOKEN', '')) !== '';
 $bz = brzCreds();
 $sr = qdCreds();
@@ -205,6 +209,12 @@ $sr = qdCreds();
      (when the order is accepted, or when the food is ready) or by hand.</p>
 
   <?php if (!$available): ?><div class="msg warn">No delivery company is set up on this server yet, so nothing can be booked. Add the Borzo token below.</div><?php endif; ?>
+  <?php $testOnes = array_filter(array_keys($available), 'dpInTestMode'); if ($testOnes): ?>
+  <div class="msg warn"><b><?php echo $h(implode(' and ', array_map('dpName', $testOnes))); ?></b>
+    <?php echo count($testOnes) === 1 ? 'is' : 'are'; ?> still on the test server. A ride booked there does not exist — no rider comes.
+    So <?php echo count($testOnes) === 1 ? 'it is' : 'they are'; ?> left out of "Whichever is set up": a restaurant only uses
+    <?php echo count($testOnes) === 1 ? 'it' : 'them'; ?> if you pick <?php echo count($testOnes) === 1 ? 'it' : 'them'; ?> below by hand, which is how you try one restaurant.</div>
+  <?php endif; ?>
   <?php if ($message): ?><div class="msg ok"><?php echo $h($message); ?></div><?php endif; ?>
   <?php if ($error): ?><div class="msg err"><?php echo $h($error); ?></div><?php endif; ?>
   <?php if ($raw): ?><details<?php echo $error ? ' open' : ''; ?>><summary style="cursor:pointer;font-size:13px;color:#4b5563">What was asked and what came back</summary>
@@ -256,6 +266,8 @@ $sr = qdCreds();
   <table class="kv">
     <tr><td>Map pins → pincodes</td><td><?php echo trim((string)env('GEOAPIFY_API_KEY', '')) !== '' ? '<span class="pill p-ok">Geoapify key set</span>' : '<span class="pill p-bad">Missing</span> <code>GEOAPIFY_API_KEY</code> (Shiprocket needs a pincode; Borzo works from the map pin alone)'; ?></td></tr>
     <tr><td>Status updates (cron)</td><td><?php echo $cronAt !== '' ? 'Last ran ' . $h(date('j M, g:i A', strtotime($cronAt))) : '<span class="pill p-bad">Not running</span>'; ?>
+      <?php if ($cronError !== ''): ?><br><small style="color:#991b1b">Last failure: <?php echo $h($cronError); ?></small><?php endif; ?>
+      <?php if ($cronAt === '' && $cronError === ''): ?><br><small>Nothing has run yet — the job has not fired once. Check it is in hPanel › Cron Jobs and that the path matches the other jobs there.</small><?php endif; ?>
       <br><small>hPanel › Cron Jobs, every 2 minutes: <code>/usr/bin/php &lt;HOME&gt;/main/cron/quick_delivery.php</code>. It books what is due and re-checks every live ride, so a missed webhook costs minutes, not the delivery.</small></td></tr>
   </table>
   <div class="row" style="margin-top:12px"><a class="btn plain" href="dashboard.php">Back to dashboard</a></div>
@@ -277,7 +289,7 @@ $sr = qdCreds();
           <select name="value" onchange="this.form.submit()">
             <option value=""><?php echo $h($none); ?></option>
             <?php foreach (DP_PROVIDERS as $pid => $pname): ?>
-            <option value="<?php echo $h($pid); ?>"<?php echo $r[$field] === $pid ? ' selected' : ''; ?>><?php echo $h($pname . (isset($available[$pid]) ? '' : ' (no keys)')); ?></option>
+            <option value="<?php echo $h($pid); ?>"<?php echo $r[$field] === $pid ? ' selected' : ''; ?>><?php echo $h($pname . (!isset($available[$pid]) ? ' (no keys)' : (dpInTestMode($pid) ? ' (TEST server)' : ''))); ?></option>
             <?php endforeach; ?>
           </select></form></td>
       <?php endforeach; ?>

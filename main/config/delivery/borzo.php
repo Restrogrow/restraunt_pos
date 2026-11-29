@@ -55,6 +55,12 @@ if (!function_exists('brzBase')) {
         return strtolower(trim((string)env('BORZO_ENVIRONMENT', 'test'))) === 'production';
     }
 
+    /** The other way round, for the provider contract (dpInTestMode). */
+    function brzIsTestMode(): bool
+    {
+        return !brzIsLive();
+    }
+
     /**
      * Can Borzo collect the customer's cash for us (`taking_amount`)?
      *
@@ -597,4 +603,5 @@ return [
     'fetch' => 'brzDriverFetch',
     'map' => 'brzMap',
     'cod' => 'brzCodEnabled',
+    'test_mode' => 'brzIsTestMode',
 ];
