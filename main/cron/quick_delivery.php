@@ -6,7 +6,7 @@
  *
  * It is also the backup for the companies' webhooks: every live ride is asked about directly, so a
  * callback that never arrives costs minutes rather than the delivery. Every 2 minutes:
- *   /usr/bin/php <HOME>/main/cron/quick_delivery.php
+ *   /opt/alt/php82/usr/bin/php <HOME>/main/cron/quick_delivery.php
  */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit('CLI only'); }
 require_once __DIR__ . '/../db_connection.php';

@@ -230,17 +230,26 @@ Not used: reCAPTCHA, Cloudinary (images are stored in the database and served by
 - **First day:** a "Get your restaurant ready" card on the dashboard home (menu, tables with one-tap T1–T10, logo + hours, share the website, team, first order) that ticks itself off from the restaurant's data, and an animated product tour with small screenshots (`main/assets/images/tour/`, retake them from the demo when screens change). Both are saved per restaurant on the server (`onboarding_state`), so they never ask twice; Help › Take the tour / Setup guide bring them back. Code: `config/onboarding.php`, `api/onboarding.php`, `assets/js/onboarding.js`.
 - **Follow-up (hourly with the email cron):** a phone that asked for the code but never made an account becomes a lead in Super Admin › Leads and the team gets an email; setup reminder emails on day 1, 3 and 7 while the guide isn't done (`setup_nudge`). WhatsApp welcome and reminders go from RestroGrow's number only once the approved templates `REPEATGROW_WELCOME_TEMPLATE` ({{1}} first name, {{2}} restaurant, {{3}} dashboard link, {{4}} website link) and `REPEATGROW_SETUP_TEMPLATE` ({{1}} first name, {{2}} restaurant, {{3}} next step, {{4}} dashboard link) are set in `.env`.
 - **Staying signed in:** dashboard, Super Admin and app logins last 400 days and renew themselves once a day while used (`SESSION_KEEP_SECONDS` and `keepSessionCookieFresh()` in `main/config/session_config.php`), so nobody sees "Session expired" in normal use. Logging out still ends it at once. Before 18 Oct 2026 every login ended after 24 hours.
-- **Crons** (hPanel › Advanced › Cron Jobs › Custom). `<HOME>` is the folder shown in hPanel › File Manager.
+- **Crons** (hPanel › Advanced › Cron Jobs › Custom). `<HOME>` is the folder shown in hPanel › File Manager,
+  which on this account is `/home/u509616587/domains/restrogrow.com/public_html`.
+- **⚠ Always `/opt/alt/php82/usr/bin/php`, never `/usr/bin/php`.** On this server `/usr/bin/php` is **PHP 7.3**
+  while the site runs **8.2** — a cron pointed at it dies on syntax it cannot parse, printing nothing and
+  writing nothing, so Super Admin can only say "Never ran". **Every one of the eleven jobs sat dead that way
+  until 29 Nov 2026**, which is why WhatsApp, emails, scheduled orders and the rest only ever happened while
+  somebody had a dashboard open. hPanel's **PHP** radio button hard-codes the 7.3 path, so always pick
+  **Custom** and type the full command. `main/db_connection.php` now refuses to run under PHP 7 on the
+  command line and says so, rather than failing silently. Hostinger builds live in `/opt/alt/php52…php86`;
+  if the site's PHP version is ever changed, change these commands to match.
 
 | Job | Command | When | Status |
 |---|---|---|---|
-| WhatsApp sending | `/usr/bin/php <HOME>/main/cron/whatsapp_dispatch.php` | every 5 min | check it's added |
-| Loyalty gifts | `/usr/bin/php <HOME>/main/cron/loyalty_autopilot.php` | daily 09:00 | check it's added |
-| Scheduled orders | `/usr/bin/php <HOME>/main/cron/activate_scheduled_orders.php` | every 5 min | check it's added |
-| Meal-plan deliveries | `/usr/bin/php <HOME>/main/cron/generate_subscription_deliveries.php` | daily 05:00 | check it's added |
-| Emails (reminders, retries) | `/usr/bin/php <HOME>/main/cron/email_dispatch.php` | every 10 min | Super Admin › Email › Settings & jobs shows if it runs |
-| AI manager morning report | `/usr/bin/php <HOME>/main/cron/owner_brief.php` | every 15 min | Super Admin › Email › Settings & jobs shows if it runs |
-| Quick delivery riders, Borzo and Shiprocket (book due rides, follow live ones, catch a missed webhook) | `/usr/bin/php <HOME>/main/cron/quick_delivery.php` | every 2 min | Super Admin › Quick delivery shows when it last ran |
+| WhatsApp sending | `/opt/alt/php82/usr/bin/php <HOME>/main/cron/whatsapp_dispatch.php` | every 5 min | check it's added |
+| Loyalty gifts | `/opt/alt/php82/usr/bin/php <HOME>/main/cron/loyalty_autopilot.php` | daily 09:00 | check it's added |
+| Scheduled orders | `/opt/alt/php82/usr/bin/php <HOME>/main/cron/activate_scheduled_orders.php` | every 5 min | check it's added |
+| Meal-plan deliveries | `/opt/alt/php82/usr/bin/php <HOME>/main/cron/generate_subscription_deliveries.php` | daily 05:00 | check it's added |
+| Emails (reminders, retries) | `/opt/alt/php82/usr/bin/php <HOME>/main/cron/email_dispatch.php` | every 10 min | Super Admin › Email › Settings & jobs shows if it runs |
+| AI manager morning report | `/opt/alt/php82/usr/bin/php <HOME>/main/cron/owner_brief.php` | every 15 min | Super Admin › Email › Settings & jobs shows if it runs |
+| Quick delivery riders, Borzo and Shiprocket (book due rides, follow live ones, catch a missed webhook) | `/opt/alt/php82/usr/bin/php <HOME>/main/cron/quick_delivery.php` | every 2 min | Super Admin › Quick delivery shows when it last ran |
 
 - **Pages that set things up when opened.** Some setup runs the first time a Super Admin page is opened, not from a migration. On the live site all of these were done on 17 Oct 2026. Open them again after a fresh database or a new server:
 

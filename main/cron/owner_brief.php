@@ -4,7 +4,7 @@
  * a day, after the time the owner picked (in the restaurant's timezone).
  *
  * Hostinger hPanel › Advanced › Cron Jobs, every 15 minutes:
- *   /usr/bin/php /home/<user>/public_html/main/cron/owner_brief.php
+ *   /opt/alt/php82/usr/bin/php /home/<user>/public_html/main/cron/owner_brief.php
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);

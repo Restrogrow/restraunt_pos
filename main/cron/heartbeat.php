@@ -5,7 +5,7 @@
  * Safe to keep or remove; it changes nothing but two rows in sa_settings.
  *
  * Hostinger hPanel › Advanced › Cron Jobs, every minute:
- *   /usr/bin/php /home/<user>/public_html/main/cron/heartbeat.php
+ *   /opt/alt/php82/usr/bin/php /home/<user>/public_html/main/cron/heartbeat.php
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);

@@ -433,6 +433,21 @@ page only has to include `header.php` like the others.
 - Subscriptions stored in `push_subscriptions` table.
 - Admin opt-in prompt shown on login.
 
+## Crons (and the PHP they run under)
+
+- Cron commands must call **`/opt/alt/php82/usr/bin/php`**, never `/usr/bin/php`. On Hostinger the latter is
+  **PHP 7.3** while the site runs **8.2**: a job pointed at it dies on syntax it cannot parse, with no output
+  and nothing written, so the only symptom is "Never ran". All eleven jobs were dead that way until
+  29 Nov 2026. hPanel's "PHP" radio hard-codes the 7.3 path — use **Custom** and type the whole command.
+- `main/db_connection.php` now stops a CLI run under PHP 7 with a message naming the right binary, and works
+  out "am I on production?" from the **file path** (`/home/u<digits>/`), because the command line has no
+  `SERVER_NAME` or `HTTP_HOST` — reading those was why every cron fell through to the local XAMPP database
+  settings, and why a restaurant on its own custom domain did too.
+- A cron that needs to prove it ran should write a row (`sa_settings`), as `cron/heartbeat.php` does: Super
+  Admin › Email › Settings & jobs reads those and is the quickest way to see whether cron works at all.
+- Hostinger discards cron output, but hPanel › Cron Jobs › **View Output** keeps the last run — add `2>&1`
+  to a command to see its errors there.
+
 ## DB migrations
 
 - Migration scripts live in `main/database/` (SQL) and `main/admin/` (PHP).

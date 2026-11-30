@@ -30,8 +30,8 @@ $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 $steps = [
     [$sending, 'Sending switched on', $sending ? 'SMTP is on (' . SMTP_FROM_EMAIL . ').' : ($sink !== '' ? 'Test mode on this computer: emails are saved as files (MAIL_SINK_DIR).' : 'In main/.env set SMTP_ENABLED=true, your Workspace address and an App Password, then Email › Settings & jobs › Send test.')],
     [null, 'SPF, DKIM and DMARC for restrogrow.com', 'So emails land in the inbox, not spam. Steps are in My to-do.'],
-    [!empty($cron['cron_email_dispatch_at']), 'Email cron (every 10 min)', '/usr/bin/php <HOME>/main/cron/email_dispatch.php: reminders, receipts, gift emails, retries.'],
-    [!empty($cron['cron_owner_brief_at']), 'Morning report cron (every 15 min)', '/usr/bin/php <HOME>/main/cron/owner_brief.php: the AI manager report.'],
+    [!empty($cron['cron_email_dispatch_at']), 'Email cron (every 10 min)', '/opt/alt/php82/usr/bin/php <HOME>/main/cron/email_dispatch.php: reminders, receipts, gift emails, retries.'],
+    [!empty($cron['cron_owner_brief_at']), 'Morning report cron (every 15 min)', '/opt/alt/php82/usr/bin/php <HOME>/main/cron/owner_brief.php: the AI manager report.'],
 ];
 ?>
 <!DOCTYPE html>

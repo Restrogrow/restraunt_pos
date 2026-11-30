@@ -133,7 +133,7 @@ POS/Kitchen with a KOT; prices always match the POS; the owner can switch it off
   this month"; reply 1 ran the action; cron sends once a day after the chosen time; cron refuses web access.
 
 **Still needs the user:**
-1. Hostinger cron every 15 minutes: `/usr/bin/php /home/<user>/public_html/main/cron/owner_brief.php`
+1. Hostinger cron every 15 minutes: `/opt/alt/php82/usr/bin/php /home/<user>/public_html/main/cron/owner_brief.php`
    (without it the report is sent when the owner opens the AI manager page after the chosen time).
 2. A WhatsApp "daily report" utility template approved by Meta, so the morning message arrives even when the owner
    hasn't messaged in the last 24 hours (until then it is sent as text).

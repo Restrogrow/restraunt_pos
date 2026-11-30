@@ -13,6 +13,19 @@
  * - Optimized for 200+ concurrent users
  */
 
+// A cron run under the wrong PHP says so, instead of dying without a word.
+//
+// Hostinger's /usr/bin/php is 7.3 while the site runs 8.2, so every cron that was pointed at it died
+// on syntax it could not parse — no output, nothing in the database, and Super Admin could only say
+// "Never ran". Eleven jobs sat dead for weeks that way (found 29 Nov 2026). The cron commands now use
+// /opt/alt/php82/usr/bin/php; this is the net that catches the next person who copies the old line.
+// Web requests are never touched: the site's own handler is already 8.2.
+if (PHP_SAPI === 'cli' && PHP_VERSION_ID < 80000) {
+    fwrite(STDERR, "RestroGrow needs PHP 8; this is PHP " . PHP_VERSION . " (" . PHP_BINARY . ").\n"
+        . "Cron jobs must call /opt/alt/php82/usr/bin/php, not /usr/bin/php.\n");
+    exit(1);
+}
+
 // Force Indian Standard Time everywhere (date(), NOW()-equivalents, timestamps)
 // regardless of the server's own system timezone.
 date_default_timezone_set('Asia/Kolkata');

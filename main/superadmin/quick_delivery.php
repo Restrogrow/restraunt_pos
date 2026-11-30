@@ -268,7 +268,7 @@ $sr = qdCreds();
     <tr><td>Status updates (cron)</td><td><?php echo $cronAt !== '' ? 'Last ran ' . $h(date('j M, g:i A', strtotime($cronAt))) : '<span class="pill p-bad">Not running</span>'; ?>
       <?php if ($cronError !== ''): ?><br><small style="color:#991b1b">Last failure: <?php echo $h($cronError); ?></small><?php endif; ?>
       <?php if ($cronAt === '' && $cronError === ''): ?><br><small>Nothing has run yet — the job has not fired once. Check it is in hPanel › Cron Jobs and that the path matches the other jobs there.</small><?php endif; ?>
-      <br><small>hPanel › Cron Jobs, every 2 minutes: <code>/usr/bin/php &lt;HOME&gt;/main/cron/quick_delivery.php</code>. It books what is due and re-checks every live ride, so a missed webhook costs minutes, not the delivery.</small></td></tr>
+      <br><small>hPanel › Cron Jobs, every 2 minutes: <code>/opt/alt/php82/usr/bin/php &lt;HOME&gt;/main/cron/quick_delivery.php</code>. It books what is due and re-checks every live ride, so a missed webhook costs minutes, not the delivery.</small></td></tr>
   </table>
   <div class="row" style="margin-top:12px"><a class="btn plain" href="dashboard.php">Back to dashboard</a></div>
 

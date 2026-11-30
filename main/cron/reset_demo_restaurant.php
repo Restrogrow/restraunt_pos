@@ -4,7 +4,7 @@
  * "today" fresh (new orders waiting, food cooking, tables busy).
  *
  * Hostinger hPanel › Advanced › Cron Jobs, every 3 hours:
- *   /usr/bin/php /home/<user>/public_html/main/cron/reset_demo_restaurant.php
+ *   /opt/alt/php82/usr/bin/php /home/<user>/public_html/main/cron/reset_demo_restaurant.php
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);

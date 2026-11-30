@@ -8,7 +8,7 @@
  * this every few minutes (api/wa_dispatch.php), so this cron is the safety net.
  *
  * Hostinger hPanel › Advanced › Cron Jobs, every 10 minutes:
- *   /usr/bin/php /home/<user>/public_html/main/cron/email_dispatch.php
+ *   /opt/alt/php82/usr/bin/php /home/<user>/public_html/main/cron/email_dispatch.php
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
