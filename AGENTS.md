@@ -236,8 +236,15 @@ page only has to include `header.php` like the others.
     (`{"parameter_errors":{"points":[null,{"taking_amount":["not_allowed"]}]}}`), so `brzFlattenErrors()`
     rebuilds the path before `brzFieldName()` puts it into words. Flattening it naively gives
     "points: not_allowed", which tells an owner nothing.
-- **Webhooks:** Borzo → `/webhooks/borzo` (`main/api/borzo_hook.php`), signature `X-DV-Signature` =
-  HMAC-SHA256 of the **raw** body with the Callback Secret Key; no secret set means nothing is accepted.
+- **Webhooks:** Borzo → `/webhooks/borzo` (`main/api/borzo_hook.php`). **The signature scheme is an
+  assumption, not something we have confirmed** (`X-DV-Signature` = HMAC-SHA256 of the raw body with a
+  Callback Secret Key): the public docs page truncates before its "Notification about order changes"
+  section, so it has never been read. Borzo support have been asked. The endpoint **fails closed** — no
+  secret, or a signature that doesn't match, and nothing is accepted — so a wrong guess costs us webhook
+  updates, never a forged "delivered". Until it is confirmed, the 2-minute cron is what actually carries
+  the statuses, and it is enough on its own; the webhook only makes them arrive in seconds instead of
+  minutes. If Borzo turn out not to sign callbacks at all, do **not** simply drop the check: put an
+  unguessable token in the callback URL instead.
   Shiprocket → `main/api/quick_delivery_hook.php` (`x-api-key`). An **order** callback carries both points
   and is read as it stands; a **delivery** callback is about one point and never says which, so it only
   updates the rider and then asks Borzo for the whole order — reading its "completed" as delivered would

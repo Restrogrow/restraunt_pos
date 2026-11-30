@@ -9,8 +9,15 @@
  * and have an order marked paid and completed.
  *
  * Borzo sends two shapes (docs › "Notification about order changes" and "Notification about delivery
- * changes"), signed the same way: `X-DV-Signature` is an HMAC-SHA256 of the **raw** body with that
- * secret. The driver's map() reads either shape, so both are handled the same here.
+ * changes"); the driver's map() reads either, so both are handled the same here.
+ *
+ * **The signature scheme below is an assumption.** The public docs page truncates before those two
+ * sections, so we have never actually read how Borzo signs a callback — `X-DV-Signature` as an
+ * HMAC-SHA256 of the raw body is the common Borzo pattern, not something confirmed for this account.
+ * Borzo support have been asked. This endpoint fails closed, so a wrong guess costs us webhook updates
+ * and never lets a forged "delivered" through; main/cron/quick_delivery.php asks Borzo for every live
+ * ride every 2 minutes, which is what carries the statuses in the meantime. If it turns out Borzo do
+ * not sign callbacks at all, do not just drop the check — move the secret into the URL path instead.
  *
  * Answers 200 as soon as the signature is right — even for a ride that isn't ours — so Borzo stops
  * retrying it. A bad signature gets 401 and is logged. The cron (main/cron/quick_delivery.php) asks
