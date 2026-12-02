@@ -32,7 +32,9 @@ export default function MoreScreen({ navigation }) {
         { key: 'Tables', icon: 'grid', label: 'Tables', sub: 'Live floor', tint: colors.success, bg: colors.successBg },
         { key: 'WaiterCalls', icon: 'hand-left', label: 'Waiter calls', sub: calls ? `${calls} waiting` : 'From table QR', tint: colors.warning, bg: colors.warningBg, badge: calls },
         { key: 'Reservations', icon: 'calendar', label: 'Bookings', sub: 'Reservations', tint: colors.purple, bg: colors.purpleBg },
-      ],
+        // only for a place that actually lets rooms (users.enable_rooms, same switch as the website)
+        user?.enable_rooms ? { key: 'Rooms', icon: 'bed', label: 'Rooms', sub: 'Stays, check-in', tint: colors.info, bg: colors.infoBg } : null,
+      ].filter(Boolean),
     },
     {
       title: 'Business',

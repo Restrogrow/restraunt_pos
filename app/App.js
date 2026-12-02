@@ -47,6 +47,7 @@ import KitchenScreen from './screens/KitchenScreen';
 import TablesScreen from './screens/TablesScreen';
 import WaiterCallsScreen from './screens/WaiterCallsScreen';
 import ReservationsScreen from './screens/ReservationsScreen';
+import RoomsScreen from './screens/RoomsScreen';
 import CustomersScreen from './screens/CustomersScreen';
 import ReportsScreen from './screens/ReportsScreen';
 import LoyaltyScreen from './screens/LoyaltyScreen';
@@ -62,6 +63,7 @@ const Gated = {
   Tables: withAccess(TablesScreen, 'Tables'),
   WaiterCalls: withAccess(WaiterCallsScreen, 'WaiterCalls'),
   Reservations: withAccess(ReservationsScreen, 'Reservations'),
+  Rooms: withAccess(RoomsScreen, 'Rooms'),
   Customers: withAccess(CustomersScreen, 'Customers'),
   Reports: withAccess(ReportsScreen, 'Reports'),
   Loyalty: withAccess(LoyaltyScreen, 'Loyalty'),
@@ -247,6 +249,7 @@ function MoreStack() {
       <MoreStackNav.Screen name="Tables" component={Gated.Tables} />
       <MoreStackNav.Screen name="WaiterCalls" component={Gated.WaiterCalls} />
       <MoreStackNav.Screen name="Reservations" component={Gated.Reservations} />
+      <MoreStackNav.Screen name="Rooms" component={Gated.Rooms} />
       <MoreStackNav.Screen name="Customers" component={Gated.Customers} />
       <MoreStackNav.Screen name="Reports" component={Gated.Reports} />
       <MoreStackNav.Screen name="Loyalty" component={Gated.Loyalty} />

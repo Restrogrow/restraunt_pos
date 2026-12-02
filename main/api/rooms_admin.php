@@ -20,6 +20,12 @@
  *   POST multipart action=upload, photo  a room photo -> uploads/rooms/...
  * Needs the "manage reservations" permission to change anything.
  */
+// The Partner app reads this too (app/screens/RoomsScreen.js), so it needs the same cross-origin
+// allowance every other app endpoint has. Without it a browser refuses the request before it is even
+// sent — the demo at /app-demo and web development both show "Can't reach the server" — while a phone
+// build works fine, so the gap stays invisible until somebody opens Rooms in a browser.
+require_once __DIR__ . '/../config/cors_helper.php';
+allowAppOrigin();
 require_once __DIR__ . '/../config/session_config.php';
 startSecureSession();
 require_once __DIR__ . '/../config/authorization_config.php';

@@ -200,6 +200,14 @@ try {
             require_once __DIR__ . '/../config/rider_engine.php';
             return riderOwnRidersOn($conn, (string)$_SESSION['restaurant_id']);
         })(),
+        // A hotel or lodge letting rooms: the apps show their Rooms screen only for those, the way
+        // own_riders decides the Riders screen. roomsFeatureEnabled() is the same gate the website
+        // uses (the owner's switch *and* Super Admin's access), and it swallows its own errors, so a
+        // database without the rooms tables can never stop a session being read.
+        'enable_rooms' => (function () use ($conn) {
+            require_once __DIR__ . '/../config/rooms.php';
+            return roomsFeatureEnabled($conn, (string)($_SESSION['restaurant_id'] ?? ''));
+        })(),
         
         'subscription_status' => $row['subscription_status'] ?? null,
         'trial_end_date' => $row['trial_end_date'] ?? null,

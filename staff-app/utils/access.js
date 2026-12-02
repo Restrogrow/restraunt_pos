@@ -18,6 +18,7 @@ export const SCREEN_PAGE = {
   Reports: 'reportsPage',
   Loyalty: 'growthSettingsPage',
   Riders: 'ridersPage',
+  Rooms: 'roomsPage',
 };
 
 export function isOff(user, screen) {
