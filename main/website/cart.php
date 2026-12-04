@@ -1236,6 +1236,10 @@ window.restaurantCountry = <?php echo json_encode($country ?? 'India', JSON_HEX_
 window.restaurantDialCode = <?php echo json_encode($phone_dial_code ?? '+91', JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 window.restaurantPhoneMin = <?php echo json_encode((int)($phone_min_digits ?? 10), JSON_HEX_TAG); ?>;
 window.restaurantPhoneMax = <?php echo json_encode((int)($phone_max_digits ?? 10), JSON_HEX_TAG); ?>;
+// delivery priced on the size of the order (config/delivery_pricing.php does the same sums server-side)
+window.enableOrderValueDelivery = <?php echo json_encode((int)($enable_order_value_delivery ?? 0), JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+window.deliveryFreeAbove = <?php echo json_encode((float)($delivery_free_above ?? 0), JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+window.deliveryPercent = <?php echo json_encode((float)($delivery_percent ?? 0), JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 window.enableDelivery = <?php echo json_encode($enable_delivery ?? 1, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 window.enableTakeaway = <?php echo json_encode($enable_takeaway ?? 1, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 window.enableDinein = <?php echo json_encode($enable_dinein ?? 1, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
@@ -3046,6 +3050,22 @@ function updateOrderTotal(charge) {
   refreshCheckoutTotal();
 }
 
+/**
+ * Delivery charged on the size of the order: free at or above a level, a percentage of the order
+ * below it. Returns null when the restaurant does not use this, so the km or zone charge stands.
+ * Mirrors dpvCharge() in config/delivery_pricing.php — the server has the final say, and the two
+ * must agree or the customer is shown one number and billed another.
+ */
+function rgOrderValueDelivery(subtotal) {
+  if (!(window.enableOrderValueDelivery == 1 || window.enableOrderValueDelivery === true)) return null;
+  var free = parseFloat(window.deliveryFreeAbove) || 0;
+  var pct = parseFloat(window.deliveryPercent) || 0;
+  var sub = parseFloat(subtotal) || 0;
+  if (free > 0 && sub >= free) return 0;
+  if (pct <= 0 || sub <= 0) return 0;
+  return Math.round(sub * pct) / 100;
+}
+
 function refreshCheckoutTotal() {
   var modal = document.getElementById('checkoutModal');
   if (!modal) return;
@@ -3059,6 +3079,12 @@ function refreshCheckoutTotal() {
   var hasPackaging = (isDelivery || isTakeaway) && PACKAGING_CHARGE > 0;
   var pkgCharge = hasPackaging ? PACKAGING_CHARGE : 0;
   var delCharge = isDelivery ? checkoutDeliveryCharge : 0;
+  // Delivery priced on the size of the order replaces the km/zone charge, exactly as
+  // config/delivery_pricing.php does when the order is actually billed.
+  if (isDelivery) {
+    var ovCharge = rgOrderValueDelivery(baseAmt);
+    if (ovCharge !== null) delCharge = ovCharge;
+  }
   var vipFree = isDelivery && delCharge > 0 && vipFreeDelivery(getCartTotal().totalPrice);
   if (vipFree) delCharge = 0;
 

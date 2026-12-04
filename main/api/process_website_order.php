@@ -285,7 +285,8 @@ try {
     // per-km delivery pricing. A missing column now just keeps its default.
     $wantedCols = ['subscription_status', 'minimum_order_value', 'packaging_charge', 'cod_enabled', 'payment_gateway_mode', 'phonepe_merchant_id',
         'opening_hours', 'timezone', 'enable_km_delivery', 'delivery_rate_per_km', 'delivery_radius_km', 'restaurant_lat', 'restaurant_lng',
-        'enable_gst', 'tax_name', 'tax_percent', 'whatsapp_orders', 'phone', 'enable_dinein', 'enable_takeaway', 'enable_delivery'];
+        'enable_gst', 'tax_name', 'tax_percent', 'whatsapp_orders', 'phone', 'enable_dinein', 'enable_takeaway', 'enable_delivery',
+        'enable_order_value_delivery', 'delivery_free_above', 'delivery_percent'];
     $haveCols = [];
     foreach ($conn->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_ASSOC) as $col) $haveCols[$col['Field']] = true;
     $selectCols = array_values(array_filter($wantedCols, function ($c) use ($haveCols) { return isset($haveCols[$c]); }));
@@ -1093,6 +1094,17 @@ $conn->beginTransaction();
         }
     }
     // --- End loyalty points verification ---
+
+    // --- Delivery priced on the size of the order (server-authoritative) ---
+    // "Free over Rs.500, otherwise 10%". Worked out here rather than up with the km/zone pricing
+    // because it needs $total after it has been rebuilt from verified menu prices — a percentage of
+    // a client-submitted total would be a percentage of whatever number the browser chose to send.
+    // When it is on it replaces the km/zone charge; two delivery charges on one bill helps nobody.
+    if ($order_type === 'Delivery') {
+        require_once __DIR__ . '/../config/delivery_pricing.php';
+        $orderValueCharge = dpvCharge($restaurantRow, (float)$total);
+        if ($orderValueCharge !== null) $delivery_charge = $orderValueCharge;
+    }
 
     // --- The customer pays the rider's fee (server-authoritative) ---
     // When the restaurant has that on (Order details › Delivery › Delivery settings), the live price

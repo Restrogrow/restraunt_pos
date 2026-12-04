@@ -5524,6 +5524,26 @@ function toggleGatewayMode() {
                 <input type="number" id="deliveryRatePerKm" class="form-control" step="0.5" min="0" placeholder="e.g. 5">
               </div>
             </div>
+            <div class="st-card" data-st-form="restaurant">
+              <label class="st-toggle">
+                <span><b>Charge delivery by order value</b><small>Free delivery above an amount, and a percentage of the order below it — "free over 500, otherwise 10%". While this is on it sets the delivery charge, in place of the per-km and pincode-zone charges.</small></span>
+                <span class="st-switch"><input type="checkbox" id="enableOrderValueDeliveryToggle"><i></i></span>
+              </label>
+              <span class="st-sr" id="enableOrderValueDeliveryLabel">Disabled</span>
+              <div id="orderValueDeliveryGroup" class="st-sub" style="display:none;">
+                <div class="st-grid-2">
+                  <div class="st-field st-narrow">
+                    <label for="deliveryFreeAbove">Free delivery above (<?php echo htmlspecialchars($currency_symbol); ?>)</label>
+                    <input type="number" id="deliveryFreeAbove" class="form-control" step="10" min="0" placeholder="e.g. 500">
+                  </div>
+                  <div class="st-field st-narrow">
+                    <label for="deliveryPercent">Delivery charge below that (%)</label>
+                    <input type="number" id="deliveryPercent" class="form-control" step="0.5" min="0" max="100" placeholder="e.g. 10">
+                  </div>
+                </div>
+                <p class="st-help" id="orderValueDeliveryExample">An order of <?php echo htmlspecialchars($currency_symbol); ?>400 would pay <?php echo htmlspecialchars($currency_symbol); ?>40 delivery; <?php echo htmlspecialchars($currency_symbol); ?>500 and over is free.</p>
+              </div>
+            </div>
           </section>
 
           <!-- ── Payments ── -->

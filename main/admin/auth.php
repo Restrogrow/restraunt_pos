@@ -1287,6 +1287,21 @@ function handleUpdateRestaurantSettings() {
         require_once __DIR__ . '/../config/activity_log.php'; $__before = activityUserRow($pdo, $userId);
         $updateStmt = $pdo->prepare("UPDATE users SET restaurant_name = ?, email = ?, phone = ?, address = ?, description = ?, description_format = ?, opening_hours = ?, phonepe_merchant_id = ?, phonepe_salt_key = ?, phonepe_environment = ?, minimum_order_value = ?, google_maps_link = ?, owner_name = ?, enable_gst = ?, tax_name = ?, tax_percent = ?, instagram_link = ?, facebook_link = ?, twitter_link = ?, youtube_link = ?, linkedin_link = ?, enable_delivery = ?, enable_takeaway = ?, enable_dinein = ?, enable_reservations = ?, cod_enabled = ?, enable_language = ?, packaging_charge = ?, delivery_radius_km = ?, enable_km_delivery = ?, delivery_rate_per_km = ?, show_business_id = ?, business_id_label = ?, business_id_no = ?, updated_at = NOW() WHERE id = ?");
         $result = $updateStmt->execute([$restaurantName, $email, $phone, $address, $description, $descriptionFormat, $openingHours, $phonepeMerchantId, $phonepeSaltKey, $phonepeEnvironment, $minimumOrderValue, $googleMapsLink, $ownerName, $enableGst, $taxName, $taxPercent, $instagramLink, $facebookLink, $twitterLink, $youtubeLink, $linkedinLink, $enableDelivery, $enableTakeaway, $enableDinein, $enableReservations, $codEnabled, $enableLanguage, $packagingCharge, $deliveryRadius, $enableKmDelivery, $deliveryRatePerKm, $showBusinessId, $businessIdLabel, $businessIdNo, $userId]);
+        // Delivery priced on the size of the order. Kept out of the big UPDATE above on purpose: that
+        // statement falls back, on an unknown column, to one that saves only the restaurant name — so
+        // adding a column there would quietly throw away every other setting on a server that has not
+        // run add_order_value_delivery_columns.php yet. Here it just logs and leaves the rest saved.
+        if ($result && isset($_POST['enable_order_value_delivery'])) {
+            try {
+                $ovOn = (int)$_POST['enable_order_value_delivery'] === 1 ? 1 : 0;
+                $ovFree = max(0, round((float)($_POST['delivery_free_above'] ?? 0), 2));
+                // a percentage over 100 would charge more for the delivery than for the food
+                $ovPct = max(0, min(100, round((float)($_POST['delivery_percent'] ?? 0), 2)));
+                $pdo->prepare('UPDATE users SET enable_order_value_delivery = ?, delivery_free_above = ?, delivery_percent = ? WHERE id = ?')
+                    ->execute([$ovOn, $ovFree, $ovPct, $userId]);
+            } catch (Throwable $e) { error_log('save order-value delivery: ' . $e->getMessage()); }
+        }
+
         // bill rule (config/bill_rules.php): only when the Settings form sends it, so other callers keep it
         if ($result && isset($_POST['prices_include_tax'])) {
             require_once __DIR__ . '/../config/bill_rules.php';

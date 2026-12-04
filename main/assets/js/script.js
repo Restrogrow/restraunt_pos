@@ -12752,6 +12752,22 @@ async function loadSettingsData() {
       }
       const deliveryRatePerKmEl = document.getElementById('deliveryRatePerKm');
       if (deliveryRatePerKmEl) deliveryRatePerKmEl.value = user.delivery_rate_per_km ? parseFloat(user.delivery_rate_per_km) : '';
+
+      // Delivery priced on the size of the order: free above an amount, a percentage below it
+      const ovCb = document.getElementById('enableOrderValueDeliveryToggle');
+      if (ovCb) {
+        const ovOn = user.enable_order_value_delivery == 1 || user.enable_order_value_delivery === '1';
+        ovCb.checked = ovOn;
+        const ovLabel = document.getElementById('enableOrderValueDeliveryLabel');
+        const ovGroup = document.getElementById('orderValueDeliveryGroup');
+        if (ovLabel) ovLabel.textContent = ovOn ? 'Enabled' : 'Disabled';
+        if (ovGroup) ovGroup.style.display = ovOn ? 'block' : 'none';
+      }
+      const freeAboveEl = document.getElementById('deliveryFreeAbove');
+      if (freeAboveEl) freeAboveEl.value = user.delivery_free_above ? parseFloat(user.delivery_free_above) : '';
+      const deliveryPercentEl = document.getElementById('deliveryPercent');
+      if (deliveryPercentEl) deliveryPercentEl.value = user.delivery_percent ? parseFloat(user.delivery_percent) : '';
+      if (typeof window.rgUpdateOrderValueExample === 'function') window.rgUpdateOrderValueExample();
       const restaurantAddressLat = document.getElementById('restaurantAddressLat');
       const restaurantAddressLng = document.getElementById('restaurantAddressLng');
       if (user.restaurant_lat && user.restaurant_lng) {
@@ -12993,6 +13009,34 @@ function setupSettingsForms() {
       });
     }
 
+    // Delivery by order value — show/hide the two fields, and keep the worked example honest so
+    // the restaurant sees what a customer will actually be charged before it saves
+    window.rgUpdateOrderValueExample = function() {
+      const out = document.getElementById('orderValueDeliveryExample');
+      if (!out) return;
+      const sym = (typeof getCurrencySymbol === 'function' ? getCurrencySymbol() : '') || '';
+      const free = parseFloat(document.getElementById('deliveryFreeAbove')?.value) || 0;
+      const pct = parseFloat(document.getElementById('deliveryPercent')?.value) || 0;
+      if (free <= 0 && pct <= 0) { out.textContent = 'Set a free-delivery level, a percentage, or both.'; return; }
+      if (pct <= 0) { out.textContent = 'No percentage set, so delivery is free on every order.'; return; }
+      if (free <= 0) { out.textContent = `Every delivery costs ${pct}% of the order — ${sym}400 would pay ${sym}${(400 * pct / 100).toFixed(0)}.`; return; }
+      const below = Math.max(1, Math.round(free * 0.8));
+      out.textContent = `An order of ${sym}${below} would pay ${sym}${(below * pct / 100).toFixed(0)} delivery; ${sym}${free} and over is free.`;
+    };
+    const ovToggleEl = document.getElementById('enableOrderValueDeliveryToggle');
+    if (ovToggleEl) {
+      ovToggleEl.addEventListener('change', function() {
+        const labelEl = document.getElementById('enableOrderValueDeliveryLabel');
+        const group = document.getElementById('orderValueDeliveryGroup');
+        if (labelEl) labelEl.textContent = this.checked ? 'Enabled' : 'Disabled';
+        if (group) group.style.display = this.checked ? 'block' : 'none';
+        window.rgUpdateOrderValueExample();
+      });
+    }
+    ['deliveryFreeAbove', 'deliveryPercent'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', window.rgUpdateOrderValueExample);
+    });
+
     // Description format toggle for settings page
     var descToggleS = document.getElementById('descFormatToggleSettings');
     var descInputS = document.getElementById('descriptionFormatSettings');
@@ -13063,7 +13107,7 @@ function setupSettingsForms() {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
           },
-          body: `action=updateRestaurantSettings&restaurant_name=${encodeURIComponent(restaurantName)}&email=${encodeURIComponent(restaurantEmail || '')}&phone=${encodeURIComponent(restaurantPhone || '')}&phone_2=${encodeURIComponent(restaurantPhone2 || '')}&address=${encodeURIComponent(restaurantAddress || '')}&description=${encodeURIComponent(restaurantDescription || '')}&description_format=${encodeURIComponent(document.getElementById('descriptionFormatSettings')?.value || 'paragraph')}&opening_hours=${encodeURIComponent(JSON.stringify(openingHours))}&minimum_order_value=${encodeURIComponent(document.getElementById('minimumOrderValue')?.value || '350')}&packaging_charge=${encodeURIComponent(document.getElementById('packagingCharge')?.value || '0')}&delivery_radius_km=${encodeURIComponent(document.getElementById('deliveryRadius')?.value || '0')}&enable_km_delivery=${encodeURIComponent(document.getElementById('enableKmDeliveryToggle')?.checked ? '1' : '0')}&delivery_rate_per_km=${encodeURIComponent(document.getElementById('deliveryRatePerKm')?.value || '0')}&restaurant_lat=${encodeURIComponent(document.getElementById('restaurantAddressLat')?.value || '')}&restaurant_lng=${encodeURIComponent(document.getElementById('restaurantAddressLng')?.value || '')}&enable_gst=${encodeURIComponent(document.getElementById('enableGstToggle')?.checked ? '1' : '0')}&tax_name=${encodeURIComponent(document.getElementById('taxName')?.value || 'GST')}&tax_percent=${encodeURIComponent(document.getElementById('taxPercentInput')?.value || '5')}&enable_language=${encodeURIComponent(document.getElementById('enableLanguageToggle')?.checked ? '1' : '0')}&google_maps_link=${encodeURIComponent(document.getElementById('restaurantGoogleMapsLink')?.value || '')}&owner_name=${encodeURIComponent(document.getElementById('ownerName')?.value || '')}&instagram_link=${encodeURIComponent(document.getElementById('instagramLink')?.value || '')}&facebook_link=${encodeURIComponent(document.getElementById('facebookLink')?.value || '')}&twitter_link=${encodeURIComponent(document.getElementById('twitterLink')?.value || '')}&youtube_link=${encodeURIComponent(document.getElementById('youtubeLink')?.value || '')}&linkedin_link=${encodeURIComponent(document.getElementById('linkedinLink')?.value || '')}&enable_delivery=${encodeURIComponent(document.getElementById('enableDeliveryToggle')?.checked ? '1' : '0')}&enable_takeaway=${encodeURIComponent(document.getElementById('enableTakeawayToggle')?.checked ? '1' : '0')}&enable_dinein=${encodeURIComponent(document.getElementById('enableDineinToggle')?.checked ? '1' : '0')}&enable_reservations=${encodeURIComponent(document.getElementById('enableReservationsToggle')?.checked ? '1' : '0')}&cod_enabled=${encodeURIComponent(document.getElementById('enableCodToggle')?.checked ? '1' : '0')}&show_business_id=${encodeURIComponent(document.getElementById('showBusinessIdToggle')?.checked ? '1' : '0')}&business_id_label=${encodeURIComponent(document.getElementById('businessIdLabelInput')?.value || '')}&business_id_no=${encodeURIComponent(document.getElementById('businessIdNoInput')?.value || '')}&manual_rating=${encodeURIComponent(document.getElementById('manualRating')?.value || '')}&manual_rating_count=${encodeURIComponent(document.getElementById('manualRatingCount')?.value || '')}` +
+          body: `action=updateRestaurantSettings&restaurant_name=${encodeURIComponent(restaurantName)}&email=${encodeURIComponent(restaurantEmail || '')}&phone=${encodeURIComponent(restaurantPhone || '')}&phone_2=${encodeURIComponent(restaurantPhone2 || '')}&address=${encodeURIComponent(restaurantAddress || '')}&description=${encodeURIComponent(restaurantDescription || '')}&description_format=${encodeURIComponent(document.getElementById('descriptionFormatSettings')?.value || 'paragraph')}&opening_hours=${encodeURIComponent(JSON.stringify(openingHours))}&minimum_order_value=${encodeURIComponent(document.getElementById('minimumOrderValue')?.value || '350')}&packaging_charge=${encodeURIComponent(document.getElementById('packagingCharge')?.value || '0')}&delivery_radius_km=${encodeURIComponent(document.getElementById('deliveryRadius')?.value || '0')}&enable_km_delivery=${encodeURIComponent(document.getElementById('enableKmDeliveryToggle')?.checked ? '1' : '0')}&delivery_rate_per_km=${encodeURIComponent(document.getElementById('deliveryRatePerKm')?.value || '0')}&enable_order_value_delivery=${encodeURIComponent(document.getElementById('enableOrderValueDeliveryToggle')?.checked ? '1' : '0')}&delivery_free_above=${encodeURIComponent(document.getElementById('deliveryFreeAbove')?.value || '0')}&delivery_percent=${encodeURIComponent(document.getElementById('deliveryPercent')?.value || '0')}&restaurant_lat=${encodeURIComponent(document.getElementById('restaurantAddressLat')?.value || '')}&restaurant_lng=${encodeURIComponent(document.getElementById('restaurantAddressLng')?.value || '')}&enable_gst=${encodeURIComponent(document.getElementById('enableGstToggle')?.checked ? '1' : '0')}&tax_name=${encodeURIComponent(document.getElementById('taxName')?.value || 'GST')}&tax_percent=${encodeURIComponent(document.getElementById('taxPercentInput')?.value || '5')}&enable_language=${encodeURIComponent(document.getElementById('enableLanguageToggle')?.checked ? '1' : '0')}&google_maps_link=${encodeURIComponent(document.getElementById('restaurantGoogleMapsLink')?.value || '')}&owner_name=${encodeURIComponent(document.getElementById('ownerName')?.value || '')}&instagram_link=${encodeURIComponent(document.getElementById('instagramLink')?.value || '')}&facebook_link=${encodeURIComponent(document.getElementById('facebookLink')?.value || '')}&twitter_link=${encodeURIComponent(document.getElementById('twitterLink')?.value || '')}&youtube_link=${encodeURIComponent(document.getElementById('youtubeLink')?.value || '')}&linkedin_link=${encodeURIComponent(document.getElementById('linkedinLink')?.value || '')}&enable_delivery=${encodeURIComponent(document.getElementById('enableDeliveryToggle')?.checked ? '1' : '0')}&enable_takeaway=${encodeURIComponent(document.getElementById('enableTakeawayToggle')?.checked ? '1' : '0')}&enable_dinein=${encodeURIComponent(document.getElementById('enableDineinToggle')?.checked ? '1' : '0')}&enable_reservations=${encodeURIComponent(document.getElementById('enableReservationsToggle')?.checked ? '1' : '0')}&cod_enabled=${encodeURIComponent(document.getElementById('enableCodToggle')?.checked ? '1' : '0')}&show_business_id=${encodeURIComponent(document.getElementById('showBusinessIdToggle')?.checked ? '1' : '0')}&business_id_label=${encodeURIComponent(document.getElementById('businessIdLabelInput')?.value || '')}&business_id_no=${encodeURIComponent(document.getElementById('businessIdNoInput')?.value || '')}&manual_rating=${encodeURIComponent(document.getElementById('manualRating')?.value || '')}&manual_rating_count=${encodeURIComponent(document.getElementById('manualRatingCount')?.value || '')}` +
             (document.getElementById('pricesIncludeTaxToggle') ? `&prices_include_tax=${document.getElementById('pricesIncludeTaxToggle').checked ? '1' : '0'}&service_charge_percent=${encodeURIComponent(document.getElementById('serviceChargeInput')?.value || '0')}` : '')
         });
         

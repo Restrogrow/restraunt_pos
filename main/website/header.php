@@ -153,6 +153,10 @@ $restaurant_lat = null;
 $restaurant_lng = null;
 $enable_km_delivery = 0;
 $delivery_rate_per_km = 0;
+// delivery priced on the size of the order (config/delivery_pricing.php)
+$enable_order_value_delivery = 0;
+$delivery_free_above = 0;
+$delivery_percent = 0;
 $instagram_link = null;
 $facebook_link = null;
 $twitter_link = null;
@@ -224,13 +228,13 @@ if ($restaurant_id) {
         if (function_exists('getConnection')) {
             $conn = getConnection();
             try {
-$stmt = $conn->prepare("SELECT id, restaurant_name, restaurant_logo, currency_symbol, country, tax_name, tax_percent, timezone, address, description, description_format, phone, phone_2, email, opening_hours, minimum_order_value, packaging_charge, enable_gst, payment_gateway_type, show_install_app, google_maps_link, owner_name, instagram_link, facebook_link, twitter_link, youtube_link, linkedin_link, enable_delivery, enable_takeaway, enable_dinein, cod_enabled, custom_domain, embed_enabled, delivery_radius_km, restaurant_lat, restaurant_lng, enable_km_delivery, delivery_rate_per_km, subscription_status FROM users WHERE restaurant_id = ? LIMIT 1");
+$stmt = $conn->prepare("SELECT id, restaurant_name, restaurant_logo, currency_symbol, country, tax_name, tax_percent, timezone, address, description, description_format, phone, phone_2, email, opening_hours, minimum_order_value, packaging_charge, enable_gst, payment_gateway_type, show_install_app, google_maps_link, owner_name, instagram_link, facebook_link, twitter_link, youtube_link, linkedin_link, enable_delivery, enable_takeaway, enable_dinein, cod_enabled, custom_domain, embed_enabled, delivery_radius_km, restaurant_lat, restaurant_lng, enable_km_delivery, delivery_rate_per_km, enable_order_value_delivery, delivery_free_above, delivery_percent, subscription_status FROM users WHERE restaurant_id = ? LIMIT 1");
                 $stmt->execute([$restaurant_id]);
             } catch (Exception $e2) {
                 // Fallback: a newer column (delivery_radius_km, etc.) is missing on this database - ask
                 // only for the columns it has, so one missing column doesn't also drop the tax rate,
                 // country or COD setting (the cart then showed 5% GST while the order was billed the real rate)
-                $hdrCols = ['id', 'restaurant_name', 'restaurant_logo', 'currency_symbol', 'country', 'tax_name', 'tax_percent', 'timezone', 'address', 'description', 'description_format', 'phone', 'phone_2', 'email', 'opening_hours', 'minimum_order_value', 'packaging_charge', 'enable_gst', 'payment_gateway_type', 'show_install_app', 'google_maps_link', 'owner_name', 'instagram_link', 'facebook_link', 'twitter_link', 'youtube_link', 'linkedin_link', 'enable_delivery', 'enable_takeaway', 'enable_dinein', 'cod_enabled', 'custom_domain', 'embed_enabled', 'delivery_radius_km', 'restaurant_lat', 'restaurant_lng', 'enable_km_delivery', 'delivery_rate_per_km', 'subscription_status'];
+                $hdrCols = ['id', 'restaurant_name', 'restaurant_logo', 'currency_symbol', 'country', 'tax_name', 'tax_percent', 'timezone', 'address', 'description', 'description_format', 'phone', 'phone_2', 'email', 'opening_hours', 'minimum_order_value', 'packaging_charge', 'enable_gst', 'payment_gateway_type', 'show_install_app', 'google_maps_link', 'owner_name', 'instagram_link', 'facebook_link', 'twitter_link', 'youtube_link', 'linkedin_link', 'enable_delivery', 'enable_takeaway', 'enable_dinein', 'cod_enabled', 'custom_domain', 'embed_enabled', 'delivery_radius_km', 'restaurant_lat', 'restaurant_lng', 'enable_km_delivery', 'delivery_rate_per_km', 'enable_order_value_delivery', 'delivery_free_above', 'delivery_percent', 'subscription_status'];
                 $hdrHave = [];
                 foreach ($conn->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_ASSOC) as $hc) $hdrHave[$hc['Field']] = true;
                 $hdrSel = array_map(function ($c) use ($hdrHave) { return isset($hdrHave[$c]) ? $c : "NULL AS $c"; }, $hdrCols);
@@ -310,6 +314,11 @@ $stmt = $conn->prepare("SELECT id, restaurant_name, restaurant_logo, currency_sy
                 }
                 if (isset($row['delivery_rate_per_km'])) {
                     $delivery_rate_per_km = (float)($row['delivery_rate_per_km'] ?? 0);
+                }
+                if (isset($row['enable_order_value_delivery'])) {
+                    $enable_order_value_delivery = (int)$row['enable_order_value_delivery'];
+                    $delivery_free_above = (float)($row['delivery_free_above'] ?? 0);
+                    $delivery_percent = (float)($row['delivery_percent'] ?? 0);
                 }
                 if ($row['restaurant_logo']) {
                     $logo = $row['restaurant_logo'];
