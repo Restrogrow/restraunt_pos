@@ -1,0 +1,79 @@
+# Cafe Lisboa and Bakery House (RESPCQ537) — hand-picked photos.
+#
+# The library was built for Indian/Chinese restaurant food, so a juice bar and bakery menu is
+# poorly served by it. These are the items it genuinely covers: shakes, frappes, coffees, teas,
+# lassi and mojitos.
+#
+# Deliberately NOT given a photo, because the library has nothing honest for them:
+#   all 14 Fruit Salad variants, Classic Fruit Parfait, Mix & Match Scoop, Fruit Custard,
+#   the ice-cream flavours under Desserts (Vanilla, Strawberry, Butterscotch, Black Currant
+#   and the two-flavour combinations), the 5 Bobba drinks, the 3 Smoothie Bowls, the Add-Ons
+#   (Extra fruit, Granola, Chia Seeds, Yogurt, Oreo Biscuit), Coconut Water, Chia Milk Boost,
+#   Carrot Craze, Beetroot Bliss, ABC Juice and Apple Juice.
+# These need real photographs.
+#
+# Stand-ins rather than the exact drink: the fresh juices use mocktails and mint coolers, the
+# lassis use milkshakes of the same flavour, and Dragon Shake uses a rainbow milkshake.
+#
+# Columns: item name | category (blank = any) | photo, relative to the images/ library.
+
+OREO SHAKE|Beverages|Beverages/oreo-milkshake-drink-milkshake-1.png
+CHOCOLATE BANANA SHAKE|Beverages|Beverages/chocolate-milkshake-drink-milkshake-1.png
+MANGO SHAKE|Beverages|Beverages/mango-milkshake-drink-milkshake-2.png
+BANANA SHAKE|Beverages|Beverages/vanilla-milkshake-drink-milkshake-1.png
+STRAWBERRY SHAKE|Beverages|Beverages/strawberry-milkshake-drink-milkshake-1.png
+DRAGON SHAKE|Beverages|Beverages/unicorn-rainbow-milkshake-drink-milkshake-1.png
+VANILLA SHAKE|Beverages|Beverages/vanilla-milkshake-drink-milkshake-1.png
+CHOCOLATE SHAKE|Beverages|Beverages/chocolate-milkshake-drink-milkshake-1.png
+OREO FRAPPE|Beverages|Beverages/oreo-iced-coffee-drink-coffee-1.png
+MOCHA FRAPPE|Beverages|Beverages/chocolate-mocha-heart-latte-drink-coffee-1.png
+CARAMEL FRAPPE|Beverages|Beverages/caramel-iced-coffee-whipped-cream-drink-coffee-3.png
+VANILLA FRAPPE|Beverages|Beverages/caramel-iced-coffee-whipped-cream-drink-coffee-12.png
+HAZELNUT FRAPPE|Beverages|Beverages/hazelnut-latte-heart-art-drink-coffee-2.png
+PEACH ICED TEA|Beverages|Beverages/black-tea-mint-brown-sugar-drink-tea.png
+LEMON ICED TEA|Beverages|Beverages/iced-tea-lemon-mint-drink-tea.png
+MANGO ICED TEA|Beverages|Beverages/mango-mint-cooler-drink-mocktail-2.png
+BLUEBERRY ICED TEA|Beverages|Beverages/black-tea-loose-leaves-mint-drink-tea.png
+MANGO SMOOTHIE|Beverages|Beverages/mango-milkshake-drink-milkshake-2.png
+STRAWBERRY SMOOTHIE|Beverages|Beverages/strawberry-milkshake-drink-milkshake-1.png
+KIWI SMOOTHIE|Beverages|Beverages/green-apple-mint-cooler-drink-mocktail-1.png
+MANGO LASSI|Beverages|Beverages/mango-milkshake-drink-milkshake-2.png
+CHOCOLATE LASSI|Beverages|Beverages/chocolate-milkshake-drink-milkshake-1.png
+STRAWBERRY LASSI|Beverages|Beverages/strawberry-milkshake-drink-milkshake-1.png
+Ice Americano|Cold Beverage|Beverages/cold-brew-iced-coffee-drink-coffee-1.png
+Ice Latte|Cold Beverage|Beverages/iced-caramel-drizzle-drink-coffee.png
+Ice Mocha|Cold Beverage|Beverages/chocolate-caramel-iced-coffee-drink-coffee-4.png
+Ice-Cappuccino|Cold Beverage|Beverages/layered-iced-coffee-drink-coffee-1.png
+Strawberry Iced Latte|Cold Beverage|Beverages/strawberry-chocolate-milkshake-drink-milkshake-1.png
+Matcha Latte|Cold Beverage|Beverages/hazelnut-latte-heart-art-drink-coffee-2.png
+Americano|Double Shot|Beverages/espresso-shot-drink-coffee-2.png
+Doppio|Double Shot|Beverages/espresso-shot-drink-coffee-2.png
+Affogato|Double Shot|Beverages/caramel-iced-coffee-ice-cream-drink-coffee-4.png
+Fresh Orange Juice|Fresh Juice|Beverages/sunrise-orange-cranberry-mocktail-drink-mocktail-1.png
+Malta Juice|Fresh Juice|Beverages/sunrise-orange-cranberry-mocktail-drink-mocktail-1.png
+Watermelon Juice|Fresh Juice|Beverages/watermelon-mint-soda-drink-mocktail-2.png
+Dragon Juice|Fresh Juice|Beverages/strawberry-basil-mocktail-drink-mocktail-2.png
+Mango Juice|Fresh Juice|Beverages/mango-mint-cooler-drink-mocktail-2.png
+Pineapple Juice|Fresh Juice|Beverages/pina-colada-drink-mocktail-1.png
+Mix Juice|Fresh Juice|Beverages/watermelon-guava-mint-cooler-drink-mocktail.png
+Lemonade|Fresh Juice|Beverages/blue-lemonade-mint-drink-mocktail.png
+Green tea|Hot Beverage|Beverages/ginger-mint-tea-drink-tea.png
+Hot Lemon|Hot Beverage|Beverages/lemon-mint-soda-drink-mocktail.png
+Hot Lemon w/d Honey|Hot Beverage|Beverages/ginger-mint-masala-chai-drink-tea.png
+Hot Chocolate|Hot Beverage|Beverages/hot-chocolate-heart-latte-art-drink-hot-chocolate-1.png
+Virgin Mojito|Refresher|Beverages/watermelon-mint-mojito-drink-mocktail-1.png
+Blue Angel|Refresher|Beverages/blue-lemonade-mint-drink-mocktail-2.png
+Blue Berry mojito|Refresher|Beverages/blue-lemonade-mint-drink-mocktail.png
+Kiwi Mojito|Refresher|Beverages/green-apple-mint-cooler-drink-mocktail-1.png
+Watermelon Mojito|Refresher|Beverages/watermelon-mint-mojito-drink-mocktail-1.png
+Americano|Single Shot|Beverages/espresso-shot-drink-coffee-2.png
+Macchiato|Single Shot|Beverages/caramel-latte-macchiato-drink-coffee.png
+Affogato|Single Shot|Beverages/caramel-iced-coffee-ice-cream-drink-coffee-2.png
+Cafe Latte|Specialty Coffee|Beverages/cappuccino-heart-latte-art-drink-coffee-6.png
+Cappuccino|Specialty Coffee|Beverages/cappuccino-heart-latte-art-drink-coffee-1.png
+Honey Latte|Specialty Coffee|Beverages/hazelnut-latte-heart-art-drink-coffee-2.png
+Cafe Mocha|Specialty Coffee|Beverages/chocolate-mocha-heart-latte-drink-coffee-1.png
+Caramel Macchiato|Specialty Coffee|Beverages/caramel-latte-macchiato-drink-coffee.png
+Hazelnut Cappuccino|Specialty Coffee|Beverages/hazelnut-latte-heart-art-drink-coffee-2.png
+Flat White|Specialty Coffee|Beverages/cappuccino-heart-latte-art-drink-coffee-8.png
+Black tea|Hot Beverage|Beverages/black-tea-loose-leaves-mint-drink-tea.png
