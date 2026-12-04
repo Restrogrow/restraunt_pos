@@ -7435,8 +7435,10 @@ function toggleGatewayMode() {
           </div>
           <div class="form-group">
             <label for="staffPhone">Restaurant Phone Number:</label>
-            <div class="form-row">
-              <select id="countryCode" name="countryCode" style="width: 30%;">
+            <!-- form-row is a 1fr 1fr grid, so a width:30% here was 30% of half the row: the dial
+                 code could not show "+91 (India)" and the right half of the row sat empty -->
+            <div class="form-row form-row-phone">
+              <select id="countryCode" name="countryCode">
                 <?php
                 $staffDialDefault = $dashCountryInfo['dial_code'] ?? '+91';
                 foreach (getCountryData() as $iso2 => $c):
@@ -7444,7 +7446,7 @@ function toggleGatewayMode() {
                 <option value="<?php echo htmlspecialchars($c['dial_code']); ?>" <?php echo $c['dial_code'] === $staffDialDefault ? 'selected' : ''; ?>><?php echo htmlspecialchars($c['dial_code'] . ' (' . $c['name'] . ')'); ?></option>
                 <?php endforeach; ?>
               </select>
-              <input type="tel" id="staffPhone" name="restaurantPhone" required placeholder="1234567890" style="width: 68%;">
+              <input type="tel" id="staffPhone" name="restaurantPhone" required placeholder="1234567890">
             </div>
           </div>
           <div class="form-group">

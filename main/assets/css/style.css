@@ -2611,6 +2611,24 @@ html {
   gap: 20px;
 }
 
+/* A dial code beside a phone number: two unequal columns, not the usual half and half. The dial
+   code needs room for "+91 (India)"; the number takes the rest. The inline width:30%/68% this
+   replaces were percentages of one 1fr column, so the select came out a stub with the right half
+   of the row left empty. Deliberately stays side by side on a phone — a dial code stacked above a
+   number reads as two separate questions. */
+/* two classes on purpose: the mobile rule below collapses .form-row to one column and, being
+   later in the file, would otherwise win */
+.form-row.form-row-phone {
+  grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.form-row.form-row-phone > select,
+.form-row.form-row-phone > input {
+  width: 100%;
+  min-width: 0;   /* a grid item will not shrink below its content without this */
+}
+
 /* Type Buttons */
 .type-buttons {
   display: flex;
