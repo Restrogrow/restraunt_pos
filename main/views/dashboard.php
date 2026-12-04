@@ -207,6 +207,29 @@ try {
             // Payment gateway type
             $payment_gateway_type_db = $userRow['payment_gateway_type'] ?? 'cash_only';
             $payment_gateway_mode = $userRow['payment_gateway_mode'] ?? 'own';
+            // Which gateway, and the Razorpay keys. Asked for separately rather than added to the
+            // SELECT above: that one carries the whole dashboard, and an unknown column would take
+            // the entire page down on a server that has not run add_razorpay_columns.php yet.
+            // Empty provider means PhonePe, so restaurants set up before Razorpay carry on unchanged.
+            $payment_gateway_provider = 'phonepe';
+            $razorpay_key_id = $razorpay_key_secret = $razorpay_webhook_secret = $razorpay_webhook_id = '';
+            $razorpay_environment = 'TEST';
+            try {
+                $rzpStmt = $conn->prepare("SELECT payment_gateway_provider, razorpay_key_id, razorpay_key_secret,
+                                                  razorpay_webhook_secret, razorpay_webhook_id, razorpay_environment
+                                           FROM users WHERE id = ? LIMIT 1");
+                $rzpStmt->execute([$userRow['id']]);
+                if ($rzpRow = $rzpStmt->fetch(PDO::FETCH_ASSOC)) {
+                    $payment_gateway_provider = strtolower(trim((string)($rzpRow['payment_gateway_provider'] ?? ''))) ?: 'phonepe';
+                    $razorpay_key_id = (string)($rzpRow['razorpay_key_id'] ?? '');
+                    $razorpay_key_secret = (string)($rzpRow['razorpay_key_secret'] ?? '');
+                    $razorpay_webhook_secret = (string)($rzpRow['razorpay_webhook_secret'] ?? '');
+                    $razorpay_webhook_id = (string)($rzpRow['razorpay_webhook_id'] ?? '');
+                    $razorpay_environment = (string)($rzpRow['razorpay_environment'] ?? 'TEST');
+                }
+            } catch (Throwable $e) {
+                error_log('dashboard razorpay columns: ' . $e->getMessage());
+            }
             $enable_gst = isset($userRow['enable_gst']) ? (int)$userRow['enable_gst'] : 1;
             $enable_delivery = isset($userRow['enable_delivery']) ? (int)$userRow['enable_delivery'] : 1;
             $enable_takeaway = isset($userRow['enable_takeaway']) ? (int)$userRow['enable_takeaway'] : 1;
@@ -3366,6 +3389,69 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
             </div>
 
             <div id="ownCredentialsSection" class="gw-keys" style="display: <?php echo $gwMode === 'own' ? 'block' : 'none'; ?>;">
+              <!-- Which gateway the restaurant's own account is with -->
+              <div class="gw-keys-h"><span class="material-symbols-rounded">account_balance</span><b>Which payment gateway?</b><small>Use the one you already have a business account with</small></div>
+              <div class="gw-modes" style="margin-bottom:16px;">
+                <label class="gw-mode<?php echo $payment_gateway_provider === 'phonepe' ? ' on' : ''; ?>">
+                  <input type="radio" name="payment_gateway_provider" id="gwProviderPhonepe" value="phonepe" <?php echo $payment_gateway_provider === 'phonepe' ? 'checked' : ''; ?> onchange="toggleGatewayProvider()">
+                  <span class="sx-ic material-symbols-rounded" style="--c:#5f259f">phone_android</span>
+                  <span class="gw-mode-t"><b>PhonePe</b><small>UPI, cards and net banking</small></span>
+                  <span class="gw-radio"></span>
+                </label>
+                <label class="gw-mode<?php echo $payment_gateway_provider === 'razorpay' ? ' on' : ''; ?>">
+                  <input type="radio" name="payment_gateway_provider" id="gwProviderRazorpay" value="razorpay" <?php echo $payment_gateway_provider === 'razorpay' ? 'checked' : ''; ?> onchange="toggleGatewayProvider()">
+                  <span class="sx-ic material-symbols-rounded" style="--c:#0c6fff">credit_card</span>
+                  <span class="gw-mode-t"><b>Razorpay</b><small>UPI, cards, net banking and wallets</small></span>
+                  <span class="gw-radio"></span>
+                </label>
+              </div>
+
+              <div id="gwRazorpayKeys" style="display: <?php echo $payment_gateway_provider === 'razorpay' ? 'block' : 'none'; ?>;">
+                <div class="gw-keys-h"><span class="material-symbols-rounded">key</span><b>Razorpay keys</b><small>Razorpay Dashboard › Account &amp; Settings › API Keys › Generate Key</small></div>
+                <div class="gw-grid">
+                  <label class="gw-field" for="razorpayKeyId"><span>Key ID</span>
+                    <input type="text" id="razorpayKeyId" name="razorpay_key_id" placeholder="e.g. rzp_live_AbCdEf123456" autocomplete="off" value="<?php echo htmlspecialchars($razorpay_key_id); ?>">
+                  </label>
+                  <label class="gw-field" for="razorpayKeySecret"><span>Key Secret</span>
+                    <span class="gw-secret">
+                      <input type="password" id="razorpayKeySecret" name="razorpay_key_secret" placeholder="<?php echo $razorpay_key_secret !== '' ? 'Saved. Leave blank to keep it' : 'Your Razorpay Key Secret'; ?>" autocomplete="new-password" value="">
+                      <button type="button" class="sx-icon-btn" onclick="var i=document.getElementById('razorpayKeySecret');i.type=i.type==='password'?'text':'password';this.querySelector('span').textContent=i.type==='password'?'visibility':'visibility_off'" title="Show or hide"><span class="material-symbols-rounded">visibility</span></button>
+                    </span>
+                  </label>
+                </div>
+                <div class="gw-env">
+                  <span>Mode</span>
+                  <select id="razorpayEnvironment" name="razorpay_environment">
+                    <option value="TEST" <?php echo strtoupper($razorpay_environment) !== 'LIVE' ? 'selected' : ''; ?>>Test (test payments only)</option>
+                    <option value="LIVE" <?php echo strtoupper($razorpay_environment) === 'LIVE' ? 'selected' : ''; ?>>Live (real payments)</option>
+                  </select>
+                  <small>A key starting <code>rzp_test_</code> is a test key; <code>rzp_live_</code> is a live one. They must match the mode you pick.</small>
+                </div>
+                <?php
+                // The webhook is set up for the restaurant when the keys are saved. If Razorpay
+                // refuses — its webhook API is documented for Partners — these are the details to
+                // paste in by hand, and payments work either way.
+                require_once __DIR__ . '/../config/razorpay.php';
+                $rzpHookUrl = rzpWebhookUrl();
+                ?>
+                <div class="gw-hook" style="margin-top:16px;padding:14px;border:1px dashed var(--border,#e5e7eb);border-radius:12px;">
+                  <div class="gw-keys-h">
+                    <span class="material-symbols-rounded">webhook</span>
+                    <b>Webhook<?php echo $razorpay_webhook_id !== '' ? ' — set up automatically' : ''; ?></b>
+                    <small><?php echo $razorpay_webhook_id !== ''
+                        ? 'Created on your Razorpay account (' . htmlspecialchars($razorpay_webhook_id) . '). Nothing to do.'
+                        : 'Saving your keys tries to create this for you. If Razorpay refuses, add it by hand: Razorpay Dashboard › Account &amp; Settings › Webhooks › Add New Webhook'; ?></small>
+                  </div>
+                  <div class="gw-grid">
+                    <label class="gw-field"><span>Webhook URL</span><input type="text" readonly value="<?php echo htmlspecialchars($rzpHookUrl); ?>" onclick="this.select()"></label>
+                    <label class="gw-field"><span>Secret</span><input type="text" readonly id="razorpayWebhookSecret" value="<?php echo htmlspecialchars($razorpay_webhook_secret); ?>" placeholder="Made when you save your keys" onclick="this.select()"></label>
+                    <label class="gw-field"><span>Events to tick</span><input type="text" readonly value="payment.captured, payment.failed, order.paid" onclick="this.select()"></label>
+                  </div>
+                  <p class="st-help" style="margin:10px 0 0;">Without this, an order whose customer closes the tab mid-payment is marked paid a little later instead of straight away.</p>
+                </div>
+              </div>
+
+              <div id="gwPhonepeKeys" style="display: <?php echo $payment_gateway_provider === 'razorpay' ? 'none' : 'block'; ?>;">
               <div class="gw-keys-h"><span class="material-symbols-rounded">phone_android</span><b>PhonePe keys</b><small>From the PhonePe Business dashboard › Developer settings</small></div>
               <div class="gw-grid">
                 <label class="gw-field" for="phonepeMerchantId"><span>Client ID</span>
@@ -3397,6 +3483,7 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
                 </div>
               </div>
               <?php endif; ?>
+              </div><!-- /gwPhonepeKeys -->
             </div>
 
             <div class="gw-save">
@@ -3411,6 +3498,16 @@ function toggleGatewayMode() {
   if (!mode) return;
   var section = document.getElementById('ownCredentialsSection');
   if (section) section.style.display = mode.value === 'own' ? 'block' : 'none';
+  document.querySelectorAll('#gatewayPage .gw-mode').forEach(function (l) { var r = l.querySelector('input[type="radio"]'); l.classList.toggle('on', !!(r && r.checked)); });
+}
+// PhonePe or Razorpay: show the keys for the one chosen, so nobody fills in both
+function toggleGatewayProvider() {
+  var p = document.querySelector('input[name="payment_gateway_provider"]:checked');
+  var isRzp = !!(p && p.value === 'razorpay');
+  var rzp = document.getElementById('gwRazorpayKeys');
+  var pp = document.getElementById('gwPhonepeKeys');
+  if (rzp) rzp.style.display = isRzp ? 'block' : 'none';
+  if (pp) pp.style.display = isRzp ? 'none' : 'block';
   document.querySelectorAll('#gatewayPage .gw-mode').forEach(function (l) { var r = l.querySelector('input[type="radio"]'); l.classList.toggle('on', !!(r && r.checked)); });
 }
 (function(){
@@ -3428,6 +3525,10 @@ function toggleGatewayMode() {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: 'action=updatePaymentGateway&payment_gateway_mode=' + encodeURIComponent(gwMode ? gwMode.value : 'own') + '&phonepe_merchant_id=' + encodeURIComponent(document.getElementById('phonepeMerchantId')?.value || '') + '&phonepe_salt_key=' + encodeURIComponent(document.getElementById('phonepeSaltKey')?.value || '') + '&phonepe_environment=' + encodeURIComponent(document.getElementById('phonepeEnvironment')?.value || 'SANDBOX')
+            + '&payment_gateway_provider=' + encodeURIComponent(document.querySelector('input[name="payment_gateway_provider"]:checked')?.value || 'phonepe')
+            + '&razorpay_key_id=' + encodeURIComponent(document.getElementById('razorpayKeyId')?.value || '')
+            + '&razorpay_key_secret=' + encodeURIComponent(document.getElementById('razorpayKeySecret')?.value || '')
+            + '&razorpay_environment=' + encodeURIComponent(document.getElementById('razorpayEnvironment')?.value || 'TEST')
         });
         var d = await r.json();
         var notify = window.showNotification || function(m){alert(m)};

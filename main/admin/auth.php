@@ -1583,10 +1583,72 @@ function handleUpdatePaymentGateway() {
         }
     }
 
+    // ── Razorpay ──
+    // Saved by its own guarded statement rather than added to the UPDATE above: that one throws
+    // "Database columns not ready" on an unknown column, which would stop a restaurant saving its
+    // PhonePe keys on a server that has not run add_razorpay_columns.php yet.
+    $rzpNotice = '';
+    if (isset($_POST['payment_gateway_provider'])) {
+        try {
+            $provider = strtolower(trim((string)$_POST['payment_gateway_provider'])) === 'razorpay' ? 'razorpay' : 'phonepe';
+
+            $prevStmt = $pdo->prepare('SELECT razorpay_key_secret, razorpay_webhook_secret, razorpay_webhook_id FROM users WHERE id = ?');
+            $prevStmt->execute([$userId]);
+            $prev = $prevStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+            $rzpKeyId = mb_substr(trim((string)($_POST['razorpay_key_id'] ?? '')), 0, 64);
+            // blank means "keep the saved one", as with the PhonePe secret
+            $rzpSecretIn = trim((string)($_POST['razorpay_key_secret'] ?? ''));
+            $rzpSecret = $rzpSecretIn === '' ? (string)($prev['razorpay_key_secret'] ?? '') : ppSecretSeal(mb_substr($rzpSecretIn, 0, 128));
+            $rzpEnv = strtoupper(trim((string)($_POST['razorpay_environment'] ?? 'TEST'))) === 'LIVE' ? 'LIVE' : 'TEST';
+
+            if ($provider === 'razorpay' && ($rzpKeyId === '') !== ($rzpSecret === '')) {
+                throw new Exception('Enter both the Razorpay Key ID and the Key Secret.');
+            }
+            // a live key in test mode (or the other way round) takes real money by accident, or none at all
+            if ($provider === 'razorpay' && $rzpKeyId !== '') {
+                $looksLive = stripos($rzpKeyId, 'rzp_live') === 0;
+                if ($looksLive && $rzpEnv !== 'LIVE') throw new Exception('That is a live Razorpay key, but the mode is set to Test. Pick Live, or use your test key.');
+                if (!$looksLive && stripos($rzpKeyId, 'rzp_test') === 0 && $rzpEnv === 'LIVE') throw new Exception('That is a test Razorpay key, but the mode is set to Live. Pick Test, or use your live key.');
+            }
+
+            $webhookSecret = (string)($prev['razorpay_webhook_secret'] ?? '');
+            $webhookId = (string)($prev['razorpay_webhook_id'] ?? '');
+
+            // Set the webhook up on their account, so nobody has to paste a URL into a dashboard.
+            // Only when it is not already there, and never for a restaurant not using Razorpay.
+            if ($provider === 'razorpay' && $rzpKeyId !== '' && $rzpSecret !== '' && $webhookId === '') {
+                require_once __DIR__ . '/../config/razorpay.php';
+                $hook = rzpEnsureWebhook(
+                    ['key_id' => $rzpKeyId, 'key_secret' => ppSecretOpen($rzpSecret)],
+                    rzpWebhookUrl(),
+                    ppSecretOpen($webhookSecret)
+                );
+                $webhookSecret = ppSecretSeal($hook['secret']);
+                if ($hook['created']) {
+                    $webhookId = $hook['id'];
+                    $rzpNotice = 'Webhook created on your Razorpay account.';
+                } else {
+                    // honest about it rather than pretending: the page shows the URL and secret
+                    $rzpNotice = 'Keys saved. Razorpay would not let us add the webhook automatically'
+                        . ($hook['error'] !== '' ? ' (' . $hook['error'] . ')' : '')
+                        . ' — add it by hand using the URL and secret shown below. Payments work either way.';
+                }
+            }
+
+            $pdo->prepare('UPDATE users SET payment_gateway_provider = ?, razorpay_key_id = ?, razorpay_key_secret = ?,
+                                            razorpay_webhook_secret = ?, razorpay_webhook_id = ?, razorpay_environment = ?
+                           WHERE id = ?')
+                ->execute([$provider, $rzpKeyId, $rzpSecret, $webhookSecret, $webhookId, $rzpEnv, $userId]);
+        } catch (PDOException $e) {
+            error_log('save razorpay settings: ' . $e->getMessage());   // columns not there yet
+        }
+    }
+
     if ($result) {
         echo json_encode([
             'success' => true,
-            'message' => 'Payment gateway settings updated successfully',
+            'message' => 'Payment gateway settings updated successfully' . ($rzpNotice !== '' ? ' — ' . $rzpNotice : ''),
             'data' => [
                 // Cashfree removed
                 'phonepe_merchant_id' => maskSecret($phonepeMerchantId),

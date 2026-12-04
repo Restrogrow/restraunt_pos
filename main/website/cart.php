@@ -1190,8 +1190,11 @@ window.openingHours = <?php echo json_encode($opening_hours ? json_decode($openi
 window.minimumOrderValue = <?php echo json_encode((float)$minimum_order_value, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 window.packagingCharge = <?php echo json_encode((float)$packaging_charge, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 window.paymentGatewayType = <?php echo json_encode($payment_gateway_type ?? 'cash_only', JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+// set further down, once this restaurant's gateway is known; read by initiatePhonePePayment()
+window.razorpayConfigured = false;
 <?php
 $phonepe_configured = false;
+$razorpay_configured = false;
 $business_qr_available = false;
 $business_qr_image_url = '';
 if (!empty($restaurant_id) && function_exists('getConnection')) {
@@ -1206,6 +1209,12 @@ if (!empty($restaurant_id) && function_exists('getConnection')) {
       require_once __DIR__ . '/../config/phonepe_verify.php';
       $gwCfg = phonepeCallbackConfig($restaurant_id);
       $phonepe_configured = ($payment_gateway_type ?? 'cash_only') !== 'cash_only' && ($gwCfg['ready'] || $gwCfg['demo']);
+      // Razorpay instead, when the restaurant chose it and its keys are in. Online payment is
+      // offered if either gateway is ready, so the rest of the checkout does not have to care which.
+      require_once __DIR__ . '/../config/razorpay.php';
+      $razorpay_configured = ($payment_gateway_type ?? 'cash_only') !== 'cash_only'
+          && rzpIsProvider($gwConn, (string)$restaurant_id) && rzpCreds($gwConn, (string)$restaurant_id) !== null;
+      if ($razorpay_configured) $phonepe_configured = true;
       if (!empty($gwRow['has_business_qr'])) {
         $business_qr_available = true;
         $business_qr_image_url = '../api/image.php?type=business_qr&id=' . urlencode($gwRow['id']);
@@ -1214,6 +1223,7 @@ if (!empty($restaurant_id) && function_exists('getConnection')) {
   } catch (Exception $e) {}
 }
 ?>
+<script>window.razorpayConfigured = <?php echo $razorpay_configured ? 'true' : 'false'; ?>;</script>
 <?php
 // Growth › WhatsApp: ask for WhatsApp consent at checkout when the restaurant sends messages
 $wa_optin_ask = false;
@@ -3967,9 +3977,91 @@ function processOrder(cartData) {
   });
 }
 
-// Cashfree removed — PhonePe is the only online payment
+// Cashfree removed — online payment is PhonePe, or Razorpay when the restaurant chose it
+
+/**
+ * Razorpay. Opens their Checkout window over this page rather than leaving the site, so there is
+ * no redirect to come back from.
+ *
+ * Nothing here decides whether the order is paid: the window hands back three values, the server
+ * checks the signature against the order id it made itself and asks Razorpay what actually
+ * happened to the payment. The webhook says the same thing independently, which is what covers a
+ * customer who pays and then closes the tab.
+ */
+function initiateRazorpayPayment(orderNumber) {
+  var loading = document.createElement('div');
+  loading.id = 'rzpLoader';
+  loading.className = 'modal-overlay';
+  loading.innerHTML = '<div class="alert-box" style="text-align:center"><h3>Opening Razorpay…</h3><p style="margin-top:10px">Please wait a moment.</p><div style="margin-top:15px;font-size:24px">&#8987;</div></div>';
+  document.body.appendChild(loading);
+  var done = function () { var l = document.getElementById('rzpLoader'); if (l) l.remove(); };
+  var failed = function (title, msg) {
+    done();
+    // the order is saved and waiting for payment; only opening Razorpay failed
+    ppShowChoices(orderNumber, title, msg, { can_retry: true, can_cash: true });
+  };
+
+  fetchJsonWithRetry('../api/razorpay_payment.php?action=create', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ order_number: orderNumber })
+  }).then(function (d) {
+    if (!d || !d.success) { failed('Could not open Razorpay', (d && d.message) || 'Please try again, or choose another way to pay.'); return; }
+
+    var open = function () {
+      done();
+      if (typeof Razorpay === 'undefined') { failed('Could not open Razorpay', 'The payment window did not load. Please try again.'); return; }
+      new Razorpay({
+        key: d.key_id,
+        order_id: d.order_id,
+        amount: d.amount,
+        currency: d.currency || 'INR',
+        name: (window.restaurantName || 'Order'),
+        description: 'Order ' + orderNumber,
+        prefill: { name: d.name || '', contact: d.contact || '', email: d.email || '' },
+        theme: { color: '#FA5502' },
+        handler: function (res) {
+          // verified on the server; what comes back here is only a claim
+          fetchJsonWithRetry('../api/razorpay_payment.php?action=verify', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              order_number: orderNumber,
+              razorpay_payment_id: res.razorpay_payment_id,
+              razorpay_signature: res.razorpay_signature
+            })
+          }).then(function (v) {
+            if (v && v.success) handlePaymentSuccess(orderNumber);
+            else failed('Payment not confirmed', (v && v.message) || 'If money has left your account, tell the restaurant your order number.');
+          }).catch(function () {
+            // money may well have been taken — never tell them it simply failed
+            failed('Could not confirm the payment', 'If money has left your account, tell the restaurant your order number and they will check.');
+          });
+        },
+        modal: {
+          ondismiss: function () {
+            ppShowChoices(orderNumber, 'Payment not completed', 'Your order is saved. You can try again, or choose another way to pay.', { can_retry: true, can_cash: true });
+          }
+        }
+      }).open();
+    };
+
+    if (typeof Razorpay !== 'undefined') { open(); return; }
+    var s = document.createElement('script');
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    s.onload = open;
+    s.onerror = function () { failed('Could not open Razorpay', 'The payment window did not load. Please check your connection and try again.'); };
+    document.head.appendChild(s);
+  }).catch(function () {
+    failed('Connection problem', 'We could not open Razorpay. Your order is saved: try again, or choose another way to pay.');
+  });
+}
 
 function initiatePhonePePayment(orderId, customerPhone) {
+  // The restaurant may be on Razorpay instead. Same entry point, so everything that asks for an
+  // online payment carries on without knowing which gateway it is talking to.
+  if (window.razorpayConfigured) {
+    var rzpNum = ppGet('pp_order_number') || '';
+    if (rzpNum) { initiateRazorpayPayment(rzpNum); return; }
+  }
   var loading = document.createElement('div');
   loading.id = 'phonepeLoader';
   loading.className = 'modal-overlay';
