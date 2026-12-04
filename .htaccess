@@ -55,6 +55,14 @@ RewriteRule ^([A-Za-z0-9-]{8,128})\.txt$ indexnow.php?key=$1 [L,QSA]
 # Private sign-up links from Super Admin › Sign-up links (config/signup_invites.php)
 RewriteRule ^join/([a-z0-9]{6,16})/?$ /main/admin/login.php?tab=signup&invite=$1 [R=302,L]
 
+# Short addresses for the two pages people are told to go to. These must stay above the
+# restaurant-slug rule further down, which matches any single word and would otherwise look for a
+# restaurant called "login". A redirect rather than an internal rewrite because login.php loads its
+# CSS, JS and images by relative path (../assets/…) — served at /login those would resolve against
+# the site root and the page would arrive unstyled.
+RewriteRule ^login/?$ /main/admin/login.php [R=302,L,QSA,NC]
+RewriteRule ^signup/?$ /main/admin/login.php?tab=signup [R=302,L,QSA,NC]
+
 # Allow direct access to admin/api scripts (main/ directory)
 RewriteRule ^main/ - [L]
 
