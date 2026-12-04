@@ -45,12 +45,6 @@ if ($rid === '') {
     exit(1);
 }
 
-$conn = getConnection();
-if (!$conn) {
-    fwrite(STDERR, "No database connection.\n");
-    exit(1);
-}
-
 /**
  * Hand-picked photos, which win over anything the matcher would choose. The matcher is deliberately
  * unwilling to guess, so a menu of dishes the library has no photo of (buff anything, sephale) comes
@@ -79,7 +73,8 @@ if ($mapPath !== '') {
         }
         $overrides[mb_strtolower($parts[0]) . "\0" . mb_strtolower($parts[1])] = $parts[2];
     }
-    echo "Using " . count($overrides) . " hand-picked photos from " . basename($mapPath) . "\n\n";
+    // not on --sql: that output is pasted into a SQL console and must be SQL only
+    if (!$has('--sql')) echo "Using " . count($overrides) . " hand-picked photos from " . basename($mapPath) . "\n\n";
 }
 
 /** The hand-picked photo for an item, matched on name and then on name alone. */
@@ -91,6 +86,38 @@ $override = function ($name, $category) use ($overrides) {
     }
     return '';
 };
+
+/**
+ * --sql prints the hand-picked photos as UPDATE statements to paste into phpMyAdmin, for when
+ * running this on the server is awkward. It needs no database of its own, so it can be generated
+ * anywhere. Only the hand-picked photos come out this way; the matcher's own choices still need a
+ * real run, because they depend on what is in the database.
+ */
+if ($has('--sql')) {
+    if (!$overrides) {
+        fwrite(STDERR, "--sql needs a map file (--map=…, or image_overrides/$rid.csv).\n");
+        exit(1);
+    }
+    $q = function ($s) { return "'" . str_replace(["\\", "'"], ["\\\\", "''"], (string)$s) . "'"; };
+    echo "-- $rid: " . count($overrides) . " menu photos.\n";
+    echo "-- Before running these, save the current state so you can undo:\n";
+    echo "--   SELECT id, item_name_en, item_image FROM menu_items WHERE restaurant_id = " . $q($rid) . ";\n\n";
+    foreach ($overrides as $key => $img) {
+        $name = explode("\0", $key)[0];
+        echo "UPDATE menu_items SET item_image = " . $q('local:' . $img) . ", updated_at = NOW()\n";
+        echo " WHERE restaurant_id = " . $q($rid) . " AND LOWER(item_name_en) = " . $q($name) . "\n";
+        // a photo the restaurant uploaded itself is never overwritten
+        echo "   AND (item_image IS NULL OR item_image = '' OR item_image LIKE 'local:%');\n\n";
+    }
+    echo "SELECT item_name_en, item_image FROM menu_items WHERE restaurant_id = " . $q($rid) . " ORDER BY item_name_en;\n";
+    exit(0);
+}
+
+$conn = getConnection();
+if (!$conn) {
+    fwrite(STDERR, "No database connection.\n");
+    exit(1);
+}
 
 $stmt = $conn->prepare(
     // item_category is what the importer matched on; menu_name is the same thing for menus that
