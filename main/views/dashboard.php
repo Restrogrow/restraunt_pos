@@ -5531,7 +5531,7 @@ function toggleGatewayMode() {
               </label>
               <span class="st-sr" id="enableOrderValueDeliveryLabel">Disabled</span>
               <div id="orderValueDeliveryGroup" class="st-sub" style="display:none;">
-                <div class="st-grid-2">
+                <div class="st-grid2">
                   <div class="st-field st-narrow">
                     <label for="deliveryFreeAbove">Free delivery above (<?php echo htmlspecialchars($currency_symbol); ?>)</label>
                     <input type="number" id="deliveryFreeAbove" class="form-control" step="10" min="0" placeholder="e.g. 500">
