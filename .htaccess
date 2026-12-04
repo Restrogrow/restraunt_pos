@@ -16,6 +16,20 @@ SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
     Require all denied
 </FilesMatch>
 RewriteRule ^(docs|tests|scripts)(/|$) - [F,L]
+
+# Debugging and scratch scripts left on the server, which answered the open internet. main/sujay/
+# describes itself as a testing API "without full authentication" and a page that creates menus,
+# areas and tables with demo data; main/debug_db.php printed database and gateway configuration.
+# They are not in this repository, so blocking the paths is what reaches them. Harmless to keep
+# once they are deleted from the server — the rule simply never matches.
+RewriteRule ^main/sujay(/|$) - [F,L]
+RewriteRule ^main/(debug_db|check_menus|check_wa|create_sample_coupons|fix_currency_encoding|fix_db_columns|set_food_station_order)\.php$ - [F,L]
+RewriteRule ^main/database/fix_prod\.php$ - [F,L]
+RewriteRule ^main/admin/(check_credentials|create_test_subcategory_data)\.php$ - [F,L]
+RewriteRule ^main/api/phonepe_debug\.php$ - [F,L]
+RewriteRule ^main/(test\.html|fix_notif_time\.js|notif_insert\.js)$ - [F,L]
+RewriteRule ^main/assets/js/pos-debug\.js$ - [F,L]
+RewriteRule ^main/audit(/|$) - [F,L]
 # One address for Google: www.restrogrow.com pages redirect to restrogrow.com (Search Console showed
 # both copies in results). Only page views (GET/HEAD) move; API calls (/api/v1), webhooks and the MCP/OAuth
 # endpoints keep working on www so nothing that posts to www breaks.
