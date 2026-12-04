@@ -2940,6 +2940,9 @@ Current categories already in this system: ${cats.length > 0 ? cats.join(', ') :
 
     // Subscriptions page: same server-side tabs, search and pages as Restaurants (saPlan for the plan line)
     let subSearchQuery = '', subFilter = 'all', subPage = 1, subLimit = 25, subSeq = 0;
+    // The rows currently drawn in the table. customDuration() reads the name from here instead of
+    // taking it through the onclick attribute (see the note on that function).
+    let subAllRestaurants = [];
 
     let subCountsAt = 0;   // as Restaurants: counts on changes, else at least once a minute
     async function loadSubscriptions(counts = true) {
@@ -2972,6 +2975,7 @@ Current categories already in this system: ${cats.length > 0 ? cats.join(', ') :
     function renderSubscriptions(rows) {
       const tbody = document.getElementById('subscriptionsTbody');
       if (!tbody) return;
+      subAllRestaurants = rows;
       const when = d => d ? `<b>${saDate(d)}</b>` : '<span class="sp-muted">—</span>';
       tbody.innerHTML = rows.map(r => {
         const [kind, label, detail] = saPlan(r);
@@ -2983,7 +2987,7 @@ Current categories already in this system: ${cats.length > 0 ? cats.join(', ') :
           <td>${when(r.renewal_date)}</td>
           <td><div class="sa-acts sub-acts">
             <button class="btn btn-outline btn-sm sub-go" onclick="activateSubscription(${r.id})" title="Mark as paid for the next 30 days"><span class="material-symbols-rounded">check_circle</span>Activate 30 days</button>
-            <button class="btn btn-outline btn-sm" onclick="customDuration(${r.id})" title="Pick how many days"><span class="material-symbols-rounded">calendar_month</span>Custom</button>
+            <button class="btn btn-outline btn-sm" onclick="customDuration(${r.id})" title="Pick how many months"><span class="material-symbols-rounded">calendar_month</span>Custom</button>
             <button class="sa-more-btn sub-stop" onclick="expireSubscription(${r.id})" title="Mark the plan as expired" aria-label="Expire plan"><span class="material-symbols-rounded">block</span></button>
           </div></td>
         </tr>`;
@@ -3098,8 +3102,10 @@ Current categories already in this system: ${cats.length > 0 ? cats.join(', ') :
       // HTML attribute string let a crafted restaurant name break out of
       // the attribute and run arbitrary JS (escaping alone doesn't survive
       // the browser's attribute-decode-then-eval step for inline handlers).
-      const found = subAllRestaurants.find(r => r.id === id);
-      const name = found ? found.restaurant_name : '';
+      // Number() both sides: the id comes in from the onclick as a number, but the API sends
+      // it as a string, so === never matched.
+      const found = subAllRestaurants.find(r => Number(r.id) === Number(id));
+      const name = found ? found.restaurant_name : 'this restaurant';
       const input = prompt('Enter duration in months for "' + name + '":\n(Cancel to abort, or type 1-60)', '12');
       if (input === null) return; // user clicked Cancel
       if (input.trim() === '') return;
