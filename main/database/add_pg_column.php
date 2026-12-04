@@ -1,4 +1,10 @@
 <?php
+// One-time DB maintenance — CLI or a logged-in admin only. Without this, opening the URL ran
+// ALTER TABLE and an UPDATE against the live database, which every other add_*_column.php here
+// already guards against.
+require_once __DIR__ . '/../config/maintenance_guard.php';
+enforceMaintenanceAccess();
+
 require_once __DIR__ . '/../db_connection.php';
 
 try {

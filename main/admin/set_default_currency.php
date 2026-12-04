@@ -10,6 +10,11 @@
  * 2. Shows statistics about what was updated
  */
 
+// CLI or a logged-in admin only. Without this, opening the URL rewrote the currency symbol on
+// every restaurant in the database — the same guard the other maintenance scripts here use.
+require_once __DIR__ . '/../config/maintenance_guard.php';
+enforceMaintenanceAccess();
+
 // Suppress error display, log errors instead
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
