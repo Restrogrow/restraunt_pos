@@ -82,6 +82,11 @@ if (!function_exists('find_local_menu_item_image_candidates')) {
     function menu_image_tokenize($text, $stripExtension = false) {
         if ($stripExtension) $text = preg_replace('/\.[A-Za-z0-9]+$/', '', (string)$text);
         $text = mb_strtolower(str_replace(['-', '_'], ' ', (string)$text));
+        // Punctuation wedged between two letters with no space around it is part of the word, not a
+        // break in it: "mo:mo" is one word. Splitting it gave two useless "mo" tokens, so a momo shop
+        // reached none of the Momos photos. A separator that has spaces round it ("Chowmein / Thukpa")
+        // still separates, because the lookbehind/lookahead need letters on both sides.
+        $text = preg_replace('/(?<=\p{L})[^\p{L}\p{N}\s]+(?=\p{L})/u', '', $text);
         $text = preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $text);
         $noise = ['drink' => 1, 'image' => 1, 'photo' => 1, 'pic' => 1, 'half' => 1, 'full' => 1, 'regular' => 1,
             'small' => 1, 'medium' => 1, 'large' => 1, 'special' => 1, 'combo' => 1, 'meal' => 1, 'pcs' => 1,
@@ -89,7 +94,11 @@ if (!function_exists('find_local_menu_item_image_candidates')) {
             'the' => 1, 'of' => 1, 'in' => 1, 'served' => 1, 'our' => 1, 'new' => 1];
         $words = [];
         foreach (preg_split('/\s+/u', trim($text)) as $w) {
-            if ($w === '' || preg_match('/^\d+$/u', $w) || isset($noise[$w])) continue;
+            if ($w === '' || isset($noise[$w])) continue;
+            // A bare number at the end of a file name is the photo's index and means nothing; in a
+            // dish name it is part of the dish. Dropping it everywhere left "Chicken 65" as plain
+            // "chicken", tied at a perfect score with every other chicken photo in the library.
+            if ($stripExtension && preg_match('/^\d+$/u', $w)) continue;
             $words[] = $w;
         }
         return $words;
@@ -281,6 +290,28 @@ if (!function_exists('find_local_menu_item_image_candidates')) {
         return $out;
     }
 
+    /**
+     * Whether the photo matches the word that says which dish this is, and not merely the word that
+     * says what it is made of. "Buff Mo:Mo" has no answer in a library with no buffalo momo, and the
+     * diet guard rightly drops all 173 momo photos — but then "buff" alone was enough to let a gulab
+     * jamun through at 0.39. Nothing is a better answer than the wrong dish.
+     */
+    function menu_image_shares_dish_word(array $need, array $row) {
+        $dish = [];
+        foreach ($need['words'] as $w) if (menu_image_diet($w) === '') $dish[] = $w;
+        if (!$dish) return true;   // the name is only a filling; there is no dish word to insist on
+        // Only the dish's own name and its file name count here, never the written-out alias list:
+        // the aliases call a gulab jamun a "sweet dumpling", and canon treats momo and dumpling as
+        // one word, which is how a dessert came to answer to "Mo:Mo" at all.
+        $hay = menu_image_tokenize((string)$row['d']);
+        foreach ((array)($row['tail'] ?? []) as $w) $hay[] = $w;
+        if (!$hay) $hay = menu_image_row_words($row);
+        foreach ($dish as $dw) {
+            foreach ($hay as $hw) if (menu_image_words_similar($dw, $hw)) return true;
+        }
+        return false;
+    }
+
     /** How well a photo answers to a dish's name: 0 when it doesn't, 1 for the dish by that exact name. */
     function menu_image_row_score(array $need, array $row) {
         $names = [];
@@ -314,11 +345,36 @@ if (!function_exists('find_local_menu_item_image_candidates')) {
         return $best;
     }
 
+    /**
+     * Whether the name says only what the dish is made of, never which dish it is — "Chicken", "Veg",
+     * "Buff", "Mix". Menus written this way put the dish in the category and the filling in the item.
+     */
+    function menu_image_name_is_thin($itemName, array $words) {
+        static $qualifier = ['mix' => 1, 'mixed' => 1, 'assorted' => 1, 'mini' => 1, 'jumbo' => 1, 'extra' => 1];
+        // A number in the name is part of the dish ("Chicken 65"), but tokenize() drops bare numbers,
+        // so without this the name looks like a bare filling and the category would bury it.
+        if (preg_match('/\d/u', (string)$itemName)) return false;
+        foreach ($words as $w) {
+            if (menu_image_diet($w) !== '') continue;   // chicken, veg, buff, egg, paneer, fish …
+            if (isset($qualifier[$w])) continue;
+            return false;                                // a real dish word: the name stands on its own
+        }
+        return true;
+    }
+
     /** The dish being looked for, prepared once: its words, and what it is made of. */
     function menu_image_needle($itemName, $category = '', $type = '') {
         $words = menu_image_tokenize((string)$itemName);
         $diet = menu_image_diet((string)$itemName);
         if ($diet === '' && in_array(mb_strtolower(trim((string)$type)), ['veg', 'vegetarian'], true)) $diet = 'veg';
+        // When the name alone can't say which dish it is, the category can: "Chicken" under
+        // "Chowmein / Thukpa" is a chicken chow mein. Left to the name alone it scored a chicken
+        // biryani a perfect 1.0, because the category only ever nudged the folder by 0.06.
+        if ($words && menu_image_name_is_thin($itemName, $words)) {
+            foreach (menu_image_tokenize((string)$category) as $cw) {
+                if (!in_array($cw, $words, true)) $words[] = $cw;
+            }
+        }
         return ['text' => implode(' ', $words), 'words' => $words, 'diet' => $diet, 'cat' => (string)$category];
     }
 
@@ -350,6 +406,7 @@ if (!function_exists('find_local_menu_item_image_candidates')) {
         foreach (array_keys($look) as $key) {
             $row = $catalogue[$key];
             if (menu_image_diet_conflict($need['diet'], (string)$row['t'])) continue;
+            if (!menu_image_shares_dish_word($need, $row)) continue;
             $score = menu_image_row_score($need, $row);
             if ($score < 0.30) continue;
             $folder = $row['folder'];
