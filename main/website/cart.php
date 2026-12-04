@@ -1345,6 +1345,20 @@ function appendTableParam(url) {
 var cartItems = {};
 // no minimum for a guest at a table (the order API skips it too): "Order more" one chai on the table's bill
 var MIN_ORDER = rgQrDineIn() ? 0 : (parseFloat(window.minimumOrderValue) || 0);
+
+// The minimum is a delivery rule (the order API enforces it for Delivery alone): it pays for the
+// trip, so a takeaway or dine-in guest wanting one coffee is never held to it.
+function rgOn(v) { return v == 1 || v === true; }
+function rgDeliveryIsOnlyOption() {
+  return rgOn(window.enableDelivery) && !rgOn(window.enableTakeaway) && !rgOn(window.enableDinein);
+}
+/** The minimum that applies right now. On the cart page nothing has been chosen yet, so it only
+ *  bites when delivery is the one way to order; otherwise checkout decides, once the type is known. */
+function rgMinOrderNow(orderType) {
+  if (MIN_ORDER <= 0) return 0;
+  if (typeof orderType === 'string' && orderType !== '') return orderType === 'Delivery' ? MIN_ORDER : 0;
+  return rgDeliveryIsOnlyOption() ? MIN_ORDER : 0;
+}
 var PACKAGING_CHARGE = parseFloat(window.packagingCharge) || 0;
 var flatItems = [];
 
@@ -2081,10 +2095,13 @@ function renderCart() {
           '<span>' + getCurrency() + finalTotal.toFixed(2) + '</span>' +
         '</div>' +
         '<div class="price-row"><span class="note">Taxes and charges are added at checkout, before you pay.</span></div>' +
-        (MIN_ORDER > 0 ? '<div class="min-order-warning" id="minOrderWarning">' +
-          '<i class="fa-solid fa-circle-info"></i> Add ' + getCurrency() + Math.ceil(Math.max(0, MIN_ORDER - totalPrice)) + ' more to order. The minimum order is ' + getCurrency() + MIN_ORDER.toFixed(0) + '.' +
+        (MIN_ORDER > 0 && totalPrice < MIN_ORDER ? '<div class="min-order-warning" id="minOrderWarning">' +
+          '<i class="fa-solid fa-circle-info"></i> ' + (rgMinOrderNow() > 0
+            ? 'Add ' + getCurrency() + Math.ceil(MIN_ORDER - totalPrice) + ' more to order. The minimum order is ' + getCurrency() + MIN_ORDER.toFixed(0) + '.'
+            // the guest may still be taking it away or eating in, where no minimum applies
+            : 'Delivery needs a minimum order of ' + getCurrency() + MIN_ORDER.toFixed(0) + '. Takeaway and dine in have no minimum.') +
         '</div>' +
-        (totalPrice < MIN_ORDER ? '<div class="min-order-bar"><div class="fill" style="width:' + Math.min(100, (totalPrice / MIN_ORDER) * 100) + '%"></div></div>' : '') : '') +
+        '<div class="min-order-bar"><div class="fill" style="width:' + Math.min(100, (totalPrice / MIN_ORDER) * 100) + '%"></div></div>' : '') +
         ((discountAmount + loyaltyDiscountAmount + vipDiscountAmount) > 0 ? '<div class="bill-save"><i class="fa-solid fa-circle-check"></i>You\'re saving ' + getCurrency() + (discountAmount + loyaltyDiscountAmount + vipDiscountAmount).toFixed(0) + ' on this order</div>' : '') +
       '</div>' +
     '</div>';
@@ -2113,9 +2130,12 @@ function renderCart() {
   var chkBtn = document.getElementById('checkoutBtn');
   chkBtn.disabled = true;
 
-  if (MIN_ORDER <= 0 || totalPrice >= MIN_ORDER) {
+  // rgMinOrderNow(): 0 unless delivery is the only way to order, because the type is chosen at
+  // checkout — a takeaway or dine-in guest must never be stopped here
+  var minNow = rgMinOrderNow();
+  if (minNow <= 0 || totalPrice >= minNow) {
     var warningEl = document.getElementById('minOrderWarning');
-    if (warningEl) {
+    if (warningEl && (MIN_ORDER <= 0 || totalPrice >= MIN_ORDER)) {
       warningEl.style.display = 'none';
     }
     chkBtn.disabled = false;
@@ -2931,8 +2951,10 @@ function proceedCheckout() {
   // accepts those), so the checkout opens with "Schedule for later" instead of a dead end
   window.__restaurantClosedNow = !isOpen;
   var cart = getCartTotal();
-  if (MIN_ORDER > 0 && cart.totalPrice < MIN_ORDER && !rgQrDineIn()) {
-    showModal('Minimum Order', getCurrency() + MIN_ORDER.toFixed(2) + ' minimum. Please add more items.');
+  // the order type is still unchosen here, so this only stops someone when delivery is the only
+  // option; otherwise they go on to checkout and the check below runs once the type is known
+  if (rgMinOrderNow() > 0 && cart.totalPrice < MIN_ORDER && !rgQrDineIn()) {
+    showModal('Minimum Order', 'Minimum order for delivery is ' + getCurrency() + MIN_ORDER.toFixed(2) + '. Please add more items.');
     return;
   }
   // A coupon is on the order: celebrate the saving first (3–4 s), then continue (not at a table: straight on)
@@ -3729,8 +3751,9 @@ function processOrder(cartData) {
     }
   }
 
-  if (MIN_ORDER > 0 && cartData.totalPrice < MIN_ORDER && !qrTableCheck) {
-    showModal('Minimum Order', getCurrency() + MIN_ORDER.toFixed(2) + ' minimum. Please add more items.');
+  // the type is settled by now, so this is the real gate: delivery only, matching the order API
+  if (rgMinOrderNow(orderType) > 0 && cartData.totalPrice < MIN_ORDER && !qrTableCheck) {
+    showModal('Minimum Order', 'Minimum order for delivery is ' + getCurrency() + MIN_ORDER.toFixed(2) + '. Please add more items, or switch to takeaway or dine in.');
     var btn = document.querySelector('#checkoutForm button[type=submit]');
     if (btn) { btn.textContent = 'Place Order'; btn.disabled = false; }
     return;

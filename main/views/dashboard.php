@@ -5400,7 +5400,8 @@ function toggleGatewayMode() {
 
           <!-- ── Business hours ── -->
           <section class="st-pane" data-st-pane="hours">
-            <header class="st-pane-h"><span class="material-symbols-rounded">schedule</span><div><h2>Business hours</h2><p>Customers can order only while you are open.</p></div>
+            <header class="st-pane-h"><span class="material-symbols-rounded">schedule</span><div><h2>Business hours</h2><p>Set one day, then press “Same time every day”. Customers can order only while you are open.</p></div>
+              <button type="button" class="btn btn-secondary btn-sm btn-normal-hours" onclick="applyHoursToAllDays(); window.stMarkDirty && stMarkDirty('restaurant')" title="Copy the first open day's time onto every other day"><span class="material-symbols-rounded">content_copy</span>Same time every day</button>
               <button type="button" class="btn btn-secondary btn-sm btn-normal-hours" onclick="fillNormalHours(); window.stMarkDirty && stMarkDirty('restaurant')" title="Set all days to 9:00 AM - 10:00 PM"><span class="material-symbols-rounded">auto_schedule</span>9 AM – 10 PM every day</button>
             </header>
             <div class="st-card st-hours" data-st-form="restaurant">
@@ -5438,6 +5439,7 @@ function toggleGatewayMode() {
                     </select>
                   </span>
                 </div>
+                <button type="button" class="st-copy-day" onclick="applyHoursToAllDays('<?= $key ?>'); window.stMarkDirty && stMarkDirty('restaurant')" title="Use <?= $label ?>'s time for every day" aria-label="Use <?= $label ?>'s time for every day"><span class="material-symbols-rounded">content_copy</span></button>
                 <span class="st-closed">Closed</span>
               </div>
               <?php endforeach; ?>

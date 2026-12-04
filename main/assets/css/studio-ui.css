@@ -494,6 +494,17 @@
 .st-day:has(.day-toggle:not(:checked)) .st-closed { display: inline; }
 .st-day:has(.day-toggle:not(:checked)) .st-day-name b { color: var(--sx-faint); }
 
+/* "use this day's time for every day" — quiet until the row is hovered, so seven of them
+   don't shout down the times themselves; always visible on touch, which has no hover */
+.st-copy-day { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+  margin-left: auto; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none;
+  color: var(--sx-faint); cursor: pointer; opacity: 0; transition: opacity .12s, background .12s, color .12s; }
+.st-copy-day .material-symbols-rounded { font-size: 18px; }
+.st-day:hover .st-copy-day, .st-copy-day:focus-visible { opacity: 1; }
+.st-copy-day:hover { background: var(--sx-tint, #f3f4f6); color: var(--sx-accent); }
+.st-day:has(.day-toggle:not(:checked)) .st-copy-day { display: none; }
+@media (hover: none) { .st-copy-day { opacity: 1; } }
+
 /* payments QR */
 .st-qr { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
 .st-qr-preview { display: flex; flex-direction: column; align-items: center; gap: 8px; }

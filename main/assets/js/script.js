@@ -12642,6 +12642,47 @@ async function loadSettingsData() {
         }
       };
 
+      /**
+       * Copies one day's opening and closing time onto every other day.
+       *
+       * The 9-to-10 preset above only helps a restaurant that happens to keep those hours; everyone
+       * else was setting the same two times seven times over. Set the first day, press this.
+       * $from defaults to the first day that is switched on, so it still does the obvious thing
+       * when Monday is the weekly day off.
+       */
+      window.applyHoursToAllDays = function(from) {
+        const days = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
+        const parts = ['opening_hour','opening_min','opening_ampm','closing_hour','closing_min','closing_ampm'];
+
+        if (!from) from = days.find(d => document.getElementById(`day_${d}_open`)?.checked) || 'monday';
+        const source = {};
+        for (const p of parts) {
+          const el = document.getElementById(`${p}_${from}`);
+          if (!el) { if (typeof showNotification === 'function') showNotification('Could not read that day’s time.', 'error'); return; }
+          source[p] = el.value;
+        }
+
+        // This copies the time only — a day switched off stays off. Opening every day would wipe a
+        // weekly day off without saying so, and that is the kind of change nobody notices until a
+        // customer orders on the day the shutters are down.
+        let closed = 0;
+        days.forEach(day => {
+          if (!document.getElementById(`day_${day}_open`)?.checked) { if (day !== from) closed++; }
+          for (const p of parts) {
+            const el = document.getElementById(`${p}_${day}`);
+            if (el) el.value = source[p];
+          }
+        });
+
+        if (typeof showNotification === 'function') {
+          const open = `${source.opening_hour}:${source.opening_min} ${source.opening_ampm}`;
+          const close = `${source.closing_hour}:${source.closing_min} ${source.closing_ampm}`;
+          showNotification(`Every day set to ${open} – ${close}`
+            + (closed ? `, except ${closed} day${closed > 1 ? 's' : ''} you have marked closed` : '')
+            + '. Remember to save.', 'success');
+        }
+      };
+
       // Opening Hours
       if (user.opening_hours) {
         try {

@@ -1019,13 +1019,15 @@ $conn->beginTransaction();
     // checking this earlier against the raw client-submitted total let a
     // client submit an inflated number just to clear this gate while the
     // real (smaller, verified) cart still went through underneath it.
-    // not for a guest at a table (the cart skips it too): "Order more" a chai on top of the table's bill
-    if ($minOrderValue > 0 && $total < $minOrderValue && !($order_type === 'Dine-in' && $table_id !== null)) {
+    // Delivery only. A minimum order exists to make a delivery run worth the trip; holding a
+    // walk-in to it turned away anyone who wanted a single coffee, and stopped a guest at a table
+    // adding one more chai to the bill.
+    if ($minOrderValue > 0 && $total < $minOrderValue && $order_type === 'Delivery') {
         $conn->rollBack();
         ob_end_clean();
         echo json_encode([
             'success' => false,
-            'message' => 'Minimum order value is ' . number_format($minOrderValue, 2) . '. Please add more items.'
+            'message' => 'Minimum order for delivery is ' . number_format($minOrderValue, 2) . '. Please add more items.'
         ], JSON_UNESCAPED_UNICODE);
         exit();
     }
