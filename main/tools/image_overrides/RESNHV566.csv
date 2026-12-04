@@ -1,0 +1,66 @@
+# Sandar Momo (RESNHV566) — hand-picked photos.
+#
+# The matcher refuses to guess, which is right in general but leaves a lot of this menu blank: the
+# library has no buffalo dish at all, and nothing for sephale. These are the closest honest stand-ins
+# from the library, chosen by hand so the page is complete for the client.
+#
+# Columns: item name | category (blank = any) | photo, relative to the images/ library.
+# Lines starting with # are ignored.
+#
+# NOT the exact dish — closest available, agreed as a stand-in:
+#   Buff Mo:Mo, Mutton Mo:Mo     plain steamed momos (no buffalo/mutton momo exists)
+#   Buff / Mix (chowmein)        chicken chow mein and chicken thukpa
+#   Buff Fried Rice, Mix F.R.    chicken fried rice
+#   Aalu Stick                   potato wedges
+#   CH-Sausage, Buff Sausage     chicken lollipop / sekuwa
+#   Buff & CH Sephale            bara and khaja set (both Newari, nearest in look)
+#   Buff Sekuwa, Buff Chilly     sekuwa set and chilli chicken
+#   xtreme                       Red Bull (stands for energy drink)
+
+Buff mo:mo|Mo:Mo|Momos/steamed-dumplings-bamboo-steamer-chili-oil-scallions-coriander-wooden-table-momos-steamed-9.png
+Chicken mo:mo|Mo:Mo|Momos/steamed-chicken-momos-chilli-sauce-bamboo-steamer-momos-steamed-104.png
+Mutton mo:mo|Mo:Mo|Momos/steamed-dumplings-bamboo-steamer-chili-sauce-chutney-wooden-table-steamed-momos-140.png
+Paneer mo:mo|Mo:Mo|Momos/steamed-paneer-momos-coriander-bamboo-steamer-chutney-paneer-tikka-momos-steamed-135.png
+Veg mo:mo|Mo:Mo|Momos/steamed-vegetable-momos-bamboo-steamer-chili-powder-dipping-sauce-momos-steamed-107.png
+
+Buff|Chowmein / Thukpa|Chinese Pan Asian/chicken-chow-mein-noodles-carrot-scallion-terracotta-bowl-chinese-noodles-135.png
+Chicken|Chowmein / Thukpa|Chinese Pan Asian/chicken-chow-mein-noodles-carrot-scallion-red-cloth-chinese-noodles-232.png
+Egg|Chowmein / Thukpa|Chinese Pan Asian/schezwan-noodles-egg-yolk-sesame-scallion-chinese-noodles-169.png
+Veg|Chowmein / Thukpa|Chinese Pan Asian/vegetable-hakka-noodles-cabbage-carrot-cilantro-steam-chinese-noodles-279.png
+Mix|Chowmein / Thukpa|Nepali Specialties/chicken-thukpa-nepali-noodle-soup-1.jpg
+
+Buff Fried Rice|Fried Rice|Chinese Pan Asian/chicken-fried-rice-chives-peas-corn-carrot-closeup-terracotta-bowl-chinese-fried-rice-133.png
+Chicken Fried Rice|Fried Rice|Chinese Pan Asian/chicken-fried-rice-black-sesame-peas-carrot-black-bowl-chinese-fried-rice-154.png
+Veg Fried Rice|Fried Rice|Chinese Pan Asian/vegetable-fried-rice-carrot-pea-corn-wooden-bowl-chinese-fried-rice-166.png
+Mix Fried Rice|Fried Rice|Chinese Pan Asian/chicken-fried-rice-peas-bell-pepper-chili-terracotta-bowl-chinese-fried-rice-155.png
+
+French Fry|Snacks|Burger/salted-crinkle-fries-polka-dot-paper-black-bowl-burger-100.png
+Aalu Stick (4 stick)|Snacks|Burger/crispy-potato-wedges-sea-salt-round-teal-bowl-burger-61.png
+CH-Sausage (4 stick)|Snacks|Nepali Snacks/chicken-lollipop-1.jpg
+Buff Sausage (4 stick)|Snacks|North Indian Starters/charred-chicken-seekh-kebab-skewers-coriander-mint-chutney-lemon-black-plate-seekh-kebab-2.png
+Drumstick (2pcs)|Snacks|Burger/crispy-fried-chicken-drumsticks-ketchup-cup-burger-101.png
+Leg Pcs (1pcs)|Snacks|Burger/crispy-fried-chicken-drumsticks-white-dip-bowl-burger-102.png
+Buff Sephale (per Pc)|Snacks|Nepali Specialties/bara-newari-lentil-pancake-1.jpg
+CH- Sephale (per pc)|Snacks|Nepali Specialties/khaja-set-nepali-platter-1.jpg
+Fish Fry (Per Pc)|Snacks|Nepali Snacks/fish-finger-1.jpg
+Tofu Fry (Per Stick)|Snacks|Chinese Pan Asian/chilli-tofu-manchurian-bell-pepper-sesame-scallion-chinese-manchurian-201.png
+Buff Sekuwa Stick|Snacks|Nepali Specialties/sekuwa-set-nepali-grilled-meat-1.jpg
+Ch-Sekuwa Stick|Snacks|North Indian Starters/charred-chicken-tikka-skewers-mint-chutney-sliced-onions-green-chilli-brass-tray-chicken-tikka-64.png
+CH-Chilli BL Dry|Snacks|Chinese Pan Asian/chilli-chicken-bell-pepper-carrot-coriander-sesame-black-plate-chinese-chilli-chicken-142.png
+Hot garlic chicken|Snacks|Chinese Pan Asian/chilli-chicken-drumettes-glossy-red-sauce-coriander-sesame-ornate-terracotta-bowl-chinese-chilli-chicken-160.png
+Buff- Chilly Dry|Snacks|Chinese Pan Asian/chilli-chicken-drumsticks-carrot-coriander-sesame-terracotta-bowl-chinese-chilli-chicken-158.png
+Mushrom stick 4 pic|Snacks|North Indian Starters/crispy-stuffed-mushrooms-skewers-mint-chutney-coriander-black-plate-mushroom-tikka-43.png
+corn dong|Snacks|Nepali Snacks/corn-dog-1.jpg
+Veg. Burger|Snacks|Burger/chunky-veg-patty-cheddar-pickles-mayo-lettuce-white-bg-burger-123.png
+Buff Burger|Snacks|Burger/beef-patty-cheddar-cheese-tomato-creamy-cheese-sauce-lettuce-burger-155.png
+CH- Burger|Snacks|Burger/grilled-chicken-patty-cheddar-red-onion-lettuce-burger-135.png
+Musatang Aloo|Snacks|Nepali Snacks/aloo-jeera-1.jpg
+chips chilli|Snacks|Chinese Pan Asian/crispy-potato-fries-banana-leaf-scallion-sesame-red-chili-closeup-ornate-plate-chinese-chilli-potato-40.png
+
+Coke|Cold Drinks|Cold Drinks Bottled/coke-fanta-sprite-bottles-1.jpg
+Sprite|Cold Drinks|Cold Drinks Bottled/coke-fanta-sprite-bottles-1.jpg
+Fanta|Cold Drinks|Cold Drinks Bottled/coke-fanta-sprite-bottles-1.jpg
+xtreme|Cold Drinks|Cold Drinks Bottled/red-bull-energy-drink-1.jpg
+Redbull|Cold Drinks|Cold Drinks Bottled/red-bull-energy-drink-1.jpg
+
+# Mineral Water has no photo in the library and is deliberately left blank.

@@ -9,6 +9,10 @@
  *   php main/tools/rematch_menu_images.php --rid=RESNHV566              # show what would change
  *   php main/tools/rematch_menu_images.php --rid=RESNHV566 --apply      # write the changes
  *   php main/tools/rematch_menu_images.php --rid=RESNHV566 --only-blank # only fill empty ones
+ *   php main/tools/rematch_menu_images.php --rid=X --map=picks.csv      # hand-picked photos
+ *
+ * image_overrides/<RID>.csv is picked up on its own if it exists, so a menu whose dishes the library
+ * has no photo of can be completed by hand once and re-applied whenever.
  *
  * Without --apply nothing is written. --rid is required: there is deliberately no "every
  * restaurant" mode, because a wrong match written across the whole platform is not a small mistake.
@@ -47,6 +51,47 @@ if (!$conn) {
     exit(1);
 }
 
+/**
+ * Hand-picked photos, which win over anything the matcher would choose. The matcher is deliberately
+ * unwilling to guess, so a menu of dishes the library has no photo of (buff anything, sephale) comes
+ * out mostly blank; this is where someone says "use this one" for those.
+ *
+ * "name|category|photo" per line, # for a comment, blank category means any category.
+ */
+$mapPath = trim($val('map'));
+if ($mapPath === '') {
+    $byRid = __DIR__ . '/image_overrides/' . $rid . '.csv';
+    if (is_file($byRid)) $mapPath = $byRid;
+}
+$overrides = [];
+if ($mapPath !== '') {
+    if (!is_file($mapPath)) {
+        fwrite(STDERR, "No such map file: $mapPath\n");
+        exit(1);
+    }
+    foreach (file($mapPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $lineNo => $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#') continue;
+        $parts = array_map('trim', explode('|', $line));
+        if (count($parts) < 3 || $parts[0] === '' || $parts[2] === '') {
+            fwrite(STDERR, "Skipped line " . ($lineNo + 1) . " of the map: expected name|category|photo\n");
+            continue;
+        }
+        $overrides[mb_strtolower($parts[0]) . "\0" . mb_strtolower($parts[1])] = $parts[2];
+    }
+    echo "Using " . count($overrides) . " hand-picked photos from " . basename($mapPath) . "\n\n";
+}
+
+/** The hand-picked photo for an item, matched on name and then on name alone. */
+$override = function ($name, $category) use ($overrides) {
+    $n = mb_strtolower(trim((string)$name));
+    $c = mb_strtolower(trim((string)$category));
+    foreach ([$n . "\0" . $c, $n . "\0"] as $key) {
+        if (isset($overrides[$key])) return $overrides[$key];
+    }
+    return '';
+};
+
 $stmt = $conn->prepare(
     // item_category is what the importer matched on; menu_name is the same thing for menus that
     // predate it, and is what the customer actually sees as the heading
@@ -83,12 +128,26 @@ if (!$ask) {
 $picked = match_menu_item_images($ask, $conn, $rid);
 
 $changes = [];
+$missingPhoto = [];
 foreach ($ask as $i => $q) {
     $before = trim((string)$items[$i]['item_image']);
-    $after = trim((string)($picked[$i] ?? ''));
+    $hand = $override($q['name'], $q['category']);
+    if ($hand !== '') {
+        // a hand-picked photo has to exist, or the menu would end up pointing at nothing
+        if (!is_file(menu_image_library_root() . '/' . $hand)) { $missingPhoto[] = $q['name'] . ' -> ' . $hand; continue; }
+        $after = 'local:' . $hand;
+    } else {
+        $after = trim((string)($picked[$i] ?? ''));
+    }
     if ($after === '' || $after === $before) continue;
     $changes[] = ['id' => $items[$i]['id'], 'name' => $q['name'], 'cat' => $q['category'],
-        'before' => $before, 'after' => $after];
+        'before' => $before, 'after' => $after, 'hand' => $hand !== ''];
+}
+
+if ($missingPhoto) {
+    fwrite(STDERR, "These hand-picked photos are not in the library, so they were skipped:\n");
+    foreach ($missingPhoto as $m) fwrite(STDERR, "  $m\n");
+    fwrite(STDERR, "\n");
 }
 
 $short = function ($ref) { return $ref === '' ? '(none)' : preg_replace('/^local:/', '', $ref); };
@@ -97,7 +156,8 @@ printf("%s — %d items, %d considered, %d own photo kept, %d would change\n\n",
     $rid, count($items), count($ask), $skippedOwn, count($changes));
 
 foreach ($changes as $c) {
-    printf("  [%s] %s\n       was: %s\n       now: %s\n", $c['cat'], $c['name'], $short($c['before']), $short($c['after']));
+    printf("  [%s] %s%s\n       was: %s\n       now: %s\n", $c['cat'], $c['name'], $c['hand'] ? '  (hand-picked)' : '',
+        $short($c['before']), $short($c['after']));
 }
 
 if (!$changes) exit(0);
