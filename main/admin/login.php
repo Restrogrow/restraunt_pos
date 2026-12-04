@@ -40,6 +40,13 @@ $mcpNext = preg_match('/^[a-f0-9]{32}$/', (string)($_GET['oauth'] ?? '')) ? '../
 if ($mcpNext !== '') $_SESSION['mcp_next'] = $_GET['oauth'];
 else unset($_SESSION['mcp_next']);
 
+// Where the dashboards live, as an address rather than a path relative to this page. This file is
+// also served at /login and /signup, and a browser resolves a relative Location: against the
+// address that was asked for — so "../views/dashboard.php" sent someone at /login to
+// /views/dashboard.php, which does not exist. SCRIPT_NAME is where this script really is, whatever
+// address reached it, and works just as well under a sub-folder on a developer's machine.
+$rgViewsUrl = dirname(rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/main/admin/login.php'))), '/')) . '/views/';
+
 // Check if user is already logged in and session is valid
 if (isSessionValid() && (isset($_SESSION['user_id']) || isset($_SESSION['staff_id']) || isset($_SESSION['branch_admin_id'])) && isset($_SESSION['username']) && isset($_SESSION['restaurant_id'])) {
     // User is already logged in, redirect to appropriate dashboard
@@ -47,22 +54,22 @@ if (isSessionValid() && (isset($_SESSION['user_id']) || isset($_SESSION['staff_i
         $role = $_SESSION['role'];
         switch ($role) {
             case 'Waiter':
-                header('Location: ../views/waiter_dashboard.php');
+                header('Location: ' . $rgViewsUrl . 'waiter_dashboard.php');
                 exit();
             case 'Chef':
             case 'Bartender':
-                header('Location: ../views/chef_dashboard.php');
+                header('Location: ' . $rgViewsUrl . 'chef_dashboard.php');
                 exit();
             case 'Manager':
-                header('Location: ../views/manager_dashboard.php');
+                header('Location: ' . $rgViewsUrl . 'manager_dashboard.php');
                 exit();
             default:
-                header('Location: ../views/dashboard.php');
+                header('Location: ' . $rgViewsUrl . 'dashboard.php');
                 exit();
         }
     } else {
         // Admin user
-        header('Location: ' . ($mcpNext !== '' && ($_SESSION['user_type'] ?? '') === 'admin' ? $mcpNext : '../views/dashboard.php'));
+        header('Location: ' . ($mcpNext !== '' && ($_SESSION['user_type'] ?? '') === 'admin' ? $mcpNext : $rgViewsUrl . 'dashboard.php'));
         exit();
     }
 }
@@ -71,6 +78,15 @@ if (isSessionValid() && (isset($_SESSION['user_id']) || isset($_SESSION['staff_i
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <!--
+      Served at two addresses: /login and /signup (rewritten internally by .htaccess so the short
+      address stays in the bar) as well as its own /main/admin/login.php. Everything here reaches
+      its stylesheet, its scripts, auth.php and the dashboard it hands off to by relative path, and
+      at /login those would resolve against the site root instead. This one line settles all of
+      them — fetch() and the "where to go next" the login response returns both resolve against the
+      document base too. It has to stay above the first relative URL below.
+    -->
+    <base href="<?php echo htmlspecialchars(rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/main/admin/login.php'))), '/') . '/', ENT_QUOTES); ?>">
   <script src="../assets/js/quiet-console.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/quiet-console.js'); ?>"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Login - Restro Grow | Restaurant Management System</title>

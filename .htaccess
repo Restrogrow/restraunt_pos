@@ -57,11 +57,14 @@ RewriteRule ^join/([a-z0-9]{6,16})/?$ /main/admin/login.php?tab=signup&invite=$1
 
 # Short addresses for the two pages people are told to go to. These must stay above the
 # restaurant-slug rule further down, which matches any single word and would otherwise look for a
-# restaurant called "login". A redirect rather than an internal rewrite because login.php loads its
-# CSS, JS and images by relative path (../assets/…) — served at /login those would resolve against
-# the site root and the page would arrive unstyled.
-RewriteRule ^login/?$ /main/admin/login.php [R=302,L,QSA,NC]
-RewriteRule ^signup/?$ /main/admin/login.php?tab=signup [R=302,L,QSA,NC]
+# restaurant called "login".
+#
+# Served in place, not redirected, so the short address is what stays in the address bar. That
+# works because login.php carries <base href="/main/admin/">; everything on it — stylesheet,
+# scripts, the fetch to auth.php, and the dashboard it hands off to afterwards — is written
+# relative and would otherwise resolve against the site root from here.
+RewriteRule ^login/?$ main/admin/login.php [L,QSA,NC]
+RewriteRule ^signup/?$ main/admin/login.php?tab=signup [L,QSA,NC]
 
 # Allow direct access to admin/api scripts (main/ directory)
 RewriteRule ^main/ - [L]
