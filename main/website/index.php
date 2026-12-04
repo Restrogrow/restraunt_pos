@@ -2420,7 +2420,12 @@ function getImageUrl(img, w) {   // w: width of the small copy image.php makes (
   // changed photo already has a new URL. Busting on each load made every refresh
   // re-download all dish photos (they popped in one by one).
   if (img.indexOf('db:') === 0) return 'image.php?id=' + encodeURIComponent(img.substring(3)) + '&w=' + (w || 400);
-  return 'image.php?id=' + encodeURIComponent(img);
+  // Library photos (local:…) used to be fetched whole: the stored files are 1344x896 and up to
+  // 1.9 MB each, for a thumbnail a couple of hundred pixels wide. image.php already makes a small
+  // cached WebP when asked for a width — uploaded photos (db:…) above always did — so ask for one
+  // here too. Only the sizes image.php actually makes; anything else is served at full size.
+  var rgW = [96, 200, 400, 800].indexOf(w) !== -1 ? w : 400;
+  return 'image.php?id=' + encodeURIComponent(img) + '&w=' + rgW;
 }
 
 // Item/category/menu names and descriptions are admin-entered free text
