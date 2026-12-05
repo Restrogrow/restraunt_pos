@@ -40,10 +40,37 @@ if (!function_exists('isSecureRequest')) {
 // the dashboard now and then is never logged out. Logout still ends it at once.
 if (!defined('SESSION_KEEP_SECONDS')) define('SESSION_KEEP_SECONDS', 400 * 86400);
 
+/**
+ * Is this page being shown inside someone else's site?
+ *
+ * A restaurant can put its ordering page in an iframe on its own website (Settings › Website ›
+ * Embed; hotelmanila.in/menu/ does this with Jamai Ador). A SameSite=Lax cookie is not sent with a
+ * cross-site frame, so inside one there was no session at all: the cart did not stick, nobody could
+ * stay signed in, and the Razorpay step that checks a payment against the order id it made could
+ * never find it. SameSite=None is what makes a cookie work there, and it needs Secure.
+ *
+ * Only for requests that really are cross-site, so ordinary visits keep Lax and the protection it
+ * gives. Sec-Fetch-* is sent by every browser that enforces SameSite in the first place; a browser
+ * old enough not to send it is also one that does not block the cookie.
+ */
+function rgRequestIsFramedCrossSite(): bool {
+    $dest = strtolower($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '');
+    $site = strtolower($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '');
+    if ($site !== 'cross-site') return false;                 // same-site frames are fine on Lax
+    // The frame itself, and the fetch/XHR the page inside it makes. Deliberately not 'document':
+    // that is a top-level navigation — somebody following a WhatsApp or Google link — which is an
+    // ordinary visit and keeps Lax. A navigation inside a frame still reports 'iframe', so the
+    // embed loses nothing by leaving it out.
+    return in_array($dest, ['iframe', 'frame', 'empty'], true);
+}
+
 if (!headers_sent()) {
     ini_set('session.cookie_httponly', 1);
-    ini_set('session.cookie_secure', isSecureRequest() ? 1 : 0);
-    ini_set('session.cookie_samesite', 'Lax');
+    // SameSite=None only works on a secure cookie; on plain http it would be dropped entirely,
+    // so a local http install keeps Lax and behaves as before
+    $rgEmbedded = rgRequestIsFramedCrossSite() && isSecureRequest();
+    ini_set('session.cookie_secure', ($rgEmbedded || isSecureRequest()) ? 1 : 0);
+    ini_set('session.cookie_samesite', $rgEmbedded ? 'None' : 'Lax');
     ini_set('session.use_strict_mode', 1);
     ini_set('session.use_only_cookies', 1);
     ini_set('session.cookie_lifetime', SESSION_KEEP_SECONDS);
@@ -94,6 +121,8 @@ function keepSessionCookieFresh(): void {
         'domain' => $p['domain'],
         'secure' => $p['secure'],
         'httponly' => true,
+        // keep whatever this session was started with: re-sending a cookie as Lax from inside an
+        // embed would undo the None set above and log the visitor straight back out
         'samesite' => $p['samesite'] ?: 'Lax',
     ]);
 }
