@@ -87,6 +87,15 @@ function qdEnsure(PDO $conn): void
     static $done = false;
     if ($done) return;
     $done = true;
+    // MySQL commits the open transaction the moment it sees CREATE TABLE — even "IF NOT EXISTS"
+    // against a table that is already there. The website's order API calls this from inside its
+    // transaction (qdCustomerCharge → qdSettings → here), so the commit at the end of placing an
+    // order then failed with "There is no active transaction" and the customer was told the order
+    // could not be placed. Forty-one per cent of delivery orders on 5 Dec 2026.
+    //
+    // Skip and stay un-done, so the tables are still made the next time this is called with no
+    // transaction open — the same guard ensureCombosTables() in config/combo_helpers.php uses.
+    if ($conn->inTransaction()) { $done = false; return; }
     riderEnsure($conn);
     $conn->exec("CREATE TABLE IF NOT EXISTS sa_settings (k VARCHAR(60) PRIMARY KEY, v TEXT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $conn->exec("CREATE TABLE IF NOT EXISTS qd_restaurants (
