@@ -4015,7 +4015,9 @@ function initiateRazorpayPayment(orderNumber) {
         order_id: d.order_id,
         amount: d.amount,
         currency: d.currency || 'INR',
-        name: (window.restaurantName || 'Order'),
+        // The restaurant's own name, not the platform's — this is the heading the customer reads
+        // in the payment window, and it has to be the place they think they are paying.
+        name: <?php echo json_encode($restaurant_name ?? 'Restaurant', JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?>,
         description: 'Order ' + orderNumber,
         prefill: { name: d.name || '', contact: d.contact || '', email: d.email || '' },
         theme: { color: '#FA5502' },
