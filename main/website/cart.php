@@ -1223,7 +1223,7 @@ if (!empty($restaurant_id) && function_exists('getConnection')) {
   } catch (Exception $e) {}
 }
 ?>
-<script>window.razorpayConfigured = <?php echo $razorpay_configured ? 'true' : 'false'; ?>;</script>
+window.razorpayConfigured = <?php echo $razorpay_configured ? 'true' : 'false'; ?>;
 <?php
 // Growth › WhatsApp: ask for WhatsApp consent at checkout when the restaurant sends messages
 $wa_optin_ask = false;
