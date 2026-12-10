@@ -1446,7 +1446,7 @@ document.addEventListener("DOMContentLoaded", () => {
             var kd = await acceptOrderWithDeliveryCharge(orderId, order.order_type, order.address_lat, order.address_lng);
             if (kd && kd.cancelled) { window._overlayProcessing = false; return; }
             if (typeof showNotification === 'function') showNotification(kd.success ? 'Order accepted!' : (kd.message || 'Failed'), kd.success ? 'success' : 'error');
-            if (typeof showPage === 'function') showPage('onlineOrdersPage');
+            window.rgAfterOrderDecision(typeof order !== 'undefined' ? order : null);
           } catch(e) {
             if (typeof showNotification === 'function') showNotification('Network error', 'error');
           } finally {
@@ -1468,12 +1468,27 @@ document.addEventListener("DOMContentLoaded", () => {
           var d = await r.json();
           window.closeNewOrderOverlay();
           if (typeof showNotification === 'function') showNotification(d.success ? 'Order accepted!' : (d.message || 'Failed'), d.success ? 'success' : 'error');
-          if (typeof showPage === 'function') showPage('onlineOrdersPage');
+          window.rgAfterOrderDecision(typeof order !== 'undefined' ? order : null);
         } catch(e) {
           if (typeof showNotification === 'function') showNotification('Network error', 'error');
         } finally {
           window._overlayProcessing = false;
         }
+      };
+
+      /**
+       * Where to go after accepting or rejecting an order from the new-order popup.
+       *
+       * It used to jump to Online orders every time. A guest sitting at a table is not an online
+       * order, so accepting one yanked the cashier out of whatever they were doing — usually the
+       * POS, mid-bill — and dropped them on a list the order is not even in. Table orders now
+       * leave the screen where it was; the toast already says it was accepted.
+       */
+      window.rgAfterOrderDecision = function (order) {
+        var o = order || window._currentNotifOrder || {};
+        var atTable = o.order_type === 'Dine-in' && o.table_id;
+        if (atTable) return;
+        if (typeof showPage === 'function') showPage('onlineOrdersPage');
       };
 
       window.rejectNewOrder = async function() {
@@ -1511,7 +1526,7 @@ document.addEventListener("DOMContentLoaded", () => {
           });
           var d = await r.json();
           if (typeof showNotification === 'function') showNotification(d.success ? 'Order rejected' : (d.message || 'Failed'), d.success ? 'info' : 'error');
-          if (typeof showPage === 'function') showPage('onlineOrdersPage');
+          window.rgAfterOrderDecision(typeof order !== 'undefined' ? order : null);
         } catch(e) {
           if (typeof showNotification === 'function') showNotification('Network error', 'error');
         } finally {
