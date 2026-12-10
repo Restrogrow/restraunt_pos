@@ -211,6 +211,17 @@ try {
             // SELECT above: that one carries the whole dashboard, and an unknown column would take
             // the entire page down on a server that has not run add_razorpay_columns.php yet.
             // Empty provider means PhonePe, so restaurants set up before Razorpay carry on unchanged.
+            // Settings > Ordering: accept table orders without the Accept/Reject step. Asked for
+            // separately, like the Razorpay columns above, so a server that has not run
+            // add_auto_accept_table_orders_column.php yet still loads the whole dashboard.
+            $auto_accept_table_orders = 0;
+            try {
+                $aaStmt = $conn->prepare("SELECT auto_accept_table_orders FROM users WHERE id = ? LIMIT 1");
+                $aaStmt->execute([$userRow['id']]);
+                $auto_accept_table_orders = (int)$aaStmt->fetchColumn();
+            } catch (Throwable $e) {
+                error_log('dashboard auto_accept_table_orders: ' . $e->getMessage());
+            }
             $payment_gateway_provider = 'phonepe';
             $razorpay_key_id = $razorpay_key_secret = $razorpay_webhook_secret = $razorpay_webhook_id = '';
             $razorpay_environment = 'TEST';
@@ -5557,6 +5568,12 @@ function toggleGatewayProvider() {
                 <label class="st-type"><input type="checkbox" id="enableTakeawayToggle" <?php echo $enable_takeaway ? 'checked' : ''; ?>><span class="material-symbols-rounded">takeout_dining</span><b>Takeaway</b><small>Customer picks it up</small><i class="st-tick material-symbols-rounded">check_circle</i></label>
                 <label class="st-type"><input type="checkbox" id="enableDineinToggle" <?php echo $enable_dinein ? 'checked' : ''; ?>><span class="material-symbols-rounded">restaurant</span><b>Dine in</b><small>Ordered at the table</small><i class="st-tick material-symbols-rounded">check_circle</i></label>
               </div>
+            </div>
+            <div class="st-card" data-st-form="restaurant">
+              <label class="st-toggle">
+                <span><b>Accept table orders automatically</b><small>A guest who scanned the QR at a table is already sitting in your restaurant, so there is nothing to decide. With this on, their order goes straight to the kitchen — no Accept or Reject step, and no new-order popup. Delivery and takeaway orders are not affected: those still wait for you to accept them.</small></span>
+                <span class="st-switch"><input type="checkbox" id="autoAcceptTableOrdersToggle"<?php echo !empty($auto_accept_table_orders) ? ' checked' : ''; ?>><i></i></span>
+              </label>
             </div>
             <div class="st-card">
               <label class="st-toggle">

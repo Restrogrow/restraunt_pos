@@ -1287,6 +1287,16 @@ function handleUpdateRestaurantSettings() {
         require_once __DIR__ . '/../config/activity_log.php'; $__before = activityUserRow($pdo, $userId);
         $updateStmt = $pdo->prepare("UPDATE users SET restaurant_name = ?, email = ?, phone = ?, address = ?, description = ?, description_format = ?, opening_hours = ?, phonepe_merchant_id = ?, phonepe_salt_key = ?, phonepe_environment = ?, minimum_order_value = ?, google_maps_link = ?, owner_name = ?, enable_gst = ?, tax_name = ?, tax_percent = ?, instagram_link = ?, facebook_link = ?, twitter_link = ?, youtube_link = ?, linkedin_link = ?, enable_delivery = ?, enable_takeaway = ?, enable_dinein = ?, enable_reservations = ?, cod_enabled = ?, enable_language = ?, packaging_charge = ?, delivery_radius_km = ?, enable_km_delivery = ?, delivery_rate_per_km = ?, show_business_id = ?, business_id_label = ?, business_id_no = ?, updated_at = NOW() WHERE id = ?");
         $result = $updateStmt->execute([$restaurantName, $email, $phone, $address, $description, $descriptionFormat, $openingHours, $phonepeMerchantId, $phonepeSaltKey, $phonepeEnvironment, $minimumOrderValue, $googleMapsLink, $ownerName, $enableGst, $taxName, $taxPercent, $instagramLink, $facebookLink, $twitterLink, $youtubeLink, $linkedinLink, $enableDelivery, $enableTakeaway, $enableDinein, $enableReservations, $codEnabled, $enableLanguage, $packagingCharge, $deliveryRadius, $enableKmDelivery, $deliveryRatePerKm, $showBusinessId, $businessIdLabel, $businessIdNo, $userId]);
+        // Accept table orders without the Accept/Reject step. Its own guarded statement, for the
+        // same reason as the delivery settings below: an unknown column in the big UPDATE above
+        // falls back to saving only the restaurant name.
+        if ($result && isset($_POST['auto_accept_table_orders'])) {
+            try {
+                $pdo->prepare('UPDATE users SET auto_accept_table_orders = ? WHERE id = ?')
+                    ->execute([(int)$_POST['auto_accept_table_orders'] === 1 ? 1 : 0, $userId]);
+            } catch (Throwable $e) { error_log('save auto_accept_table_orders: ' . $e->getMessage()); }
+        }
+
         // Delivery priced on the size of the order. Kept out of the big UPDATE above on purpose: that
         // statement falls back, on an unknown column, to one that saves only the restaurant name — so
         // adding a column there would quietly throw away every other setting on a server that has not

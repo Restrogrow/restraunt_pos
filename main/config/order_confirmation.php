@@ -65,6 +65,31 @@ if (!function_exists('fireOrderConfirmedActions')) {
             } catch (Exception $e) {
                 error_log('KOT creation error for order ' . $orderId . ': ' . $e->getMessage());
             }
+
+            // Settings › Ordering: "Accept table orders automatically". A guest who scanned the
+            // QR at a table is already sitting in the restaurant — there is nothing to decide, so
+            // the Accept/Reject step only delays the kitchen. Switched on, the order is marked
+            // Accepted here, exactly as the staff button would, and the new-order popup (which
+            // looks for Pending) never asks.
+            //
+            // Only here, inside the dine-in-at-a-table branch: delivery and takeaway orders still
+            // wait to be accepted, because there the restaurant really does need to decide.
+            // And only from this function, so an order whose payment is still unverified is never
+            // auto-accepted — the online-payment callbacks call this after the money is confirmed.
+            try {
+                $autoStmt = $conn->prepare("SELECT auto_accept_table_orders FROM users WHERE restaurant_id = ? LIMIT 1");
+                $autoStmt->execute([$restaurant_id]);
+                if ((int)$autoStmt->fetchColumn() === 1 && ($order['order_status'] ?? '') === 'Pending') {
+                    require_once __DIR__ . '/order_state_machine.php';
+                    $res = validateAndUpdateOrderStatus($conn, $orderId, 'Accepted');
+                    if (!$res['success']) {
+                        error_log('auto-accept table order ' . $orderId . ': ' . ($res['message'] ?? 'refused'));
+                    }
+                }
+            } catch (Throwable $e) {
+                // the column is missing until the migration runs; the order simply waits as before
+                error_log('auto-accept table order ' . $orderId . ': ' . $e->getMessage());
+            }
         }
 
         $waStmt = $conn->prepare("SELECT whatsapp_orders, phone, email, currency_symbol, restaurant_name FROM users WHERE restaurant_id = ? LIMIT 1");
