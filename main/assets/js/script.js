@@ -1252,7 +1252,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // New order popup polling - every 10 seconds
       if (!window._newOrderPollInterval) {
-        window._lastSeenOrderId = 0;
+        // Remembered across reloads, per restaurant.
+        //
+        // This used to start at 0 on every load, so the next poll treated whatever was still
+        // Pending as brand new and rang like an incoming call again. Accept an order, refresh,
+        // and an older one nobody had got to would start ringing — with no new order anywhere.
+        window._rgSeenKey = 'rgSeenOrder:' + ((document.getElementById('restaurantId') || {}).textContent || '').trim();
+        window._lastSeenOrderId = (function () {
+          try { return parseInt(localStorage.getItem(window._rgSeenKey), 10) || 0; } catch (e) { return 0; }
+        })();
+        window._rgRememberSeen = function (id) {
+          window._lastSeenOrderId = id;
+          try { localStorage.setItem(window._rgSeenKey, String(id)); } catch (e) {}
+        };
         window._currentNotifOrderId = null;
         window._overlayProcessing = false;
 
@@ -1277,7 +1289,7 @@ document.addEventListener("DOMContentLoaded", () => {
               if (d.delivery_rate_per_km !== undefined) window.deliveryRatePerKm = d.delivery_rate_per_km;
               const orderId = parseInt(d.order.id);
               if (orderId > window._lastSeenOrderId) {
-                window._lastSeenOrderId = orderId;
+                window._rgRememberSeen(orderId);
                 window._currentNotifOrderId = orderId;
                 showNewOrderPopup(d.order);
                 // The popup alone doesn't touch the Dashboard's stat cards /
@@ -1290,7 +1302,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
               }
             } else if (d.success && !d.order) {
-              window._lastSeenOrderId = 0;
+              window._rgRememberSeen(0);   // nothing pending: forget, so the next order rings
             }
           } catch(e) {}
         }

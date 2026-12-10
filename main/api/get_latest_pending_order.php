@@ -85,6 +85,12 @@ try {
               AND o.deleted_at IS NULL
               AND (o.payment_method NOT IN ('PhonePe', 'UPI / NetBanking') OR o.payment_status = 'Paid')
               AND (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) > 0
+              -- Only something actually new. This drives a popup that rings like an incoming
+              -- call, and orders nobody ever got to sit Pending for ever — some on this platform
+              -- are months old. Without a limit, every page refresh set one of those ringing with
+              -- no new order anywhere. They are still in Online orders and still counted in the
+              -- badge; an order from last August simply does not deserve a ringtone.
+              AND o.created_at > DATE_SUB(NOW(), INTERVAL 12 HOUR)
             ORDER BY o.created_at DESC
             LIMIT 1";
 
@@ -104,6 +110,7 @@ try {
                   AND o.deleted_at IS NULL
                   AND (o.payment_method NOT IN ('PhonePe', 'UPI / NetBanking') OR o.payment_status = 'Paid')
                   AND (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) > 0
+                  AND o.created_at > DATE_SUB(NOW(), INTERVAL 12 HOUR)   -- same reason as above
                 ORDER BY o.created_at DESC
                 LIMIT 1";
         $stmt = $conn->prepare($fallbackSql);
