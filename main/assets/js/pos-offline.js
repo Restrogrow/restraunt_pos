@@ -75,7 +75,45 @@
 
   /* ── the queue ── */
   function queue() { return get('queue', []); }
-  function saveQueue(q) { put('queue', q); paint(); }
+
+  /**
+   * Saves the queue, making room if the browser says it is full.
+   *
+   * put() quietly returns false when localStorage is over quota, and this used to ignore it — so
+   * on a till with a big saved menu and a long queue, a bill printed, the cashier moved on, and
+   * the bill had never been written down at all. Money leaves the building that way.
+   *
+   * The queue is the only thing here that cannot be rebuilt: the saved menu and the sent-bill
+   * history both come back from the server. So those go first when space runs out, and the queue
+   * is tried again after each one. If it still will not fit, the caller is told, rather than left
+   * believing the bill is safe.
+   */
+  function saveQueue(q) {
+    if (put('queue', q)) { paint(); return true; }
+
+    // 1. sent-bill history — already on the server, kept only for the panel
+    try { localStorage.removeItem(K('history')); } catch (e) {}
+    if (put('queue', q)) { paint(); return true; }
+
+    // 2. the saved menu, tables and add-ons — fetched again on the next online load
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(K('data:')) === 0) localStorage.removeItem(k);
+      }
+    } catch (e) {}
+    if (put('queue', q)) {
+      paint();
+      say('This device was out of storage, so the saved menu was cleared to keep your bills safe. It comes back when the internet does.', 'warning');
+      return true;
+    }
+
+    // Nothing left to drop — never let the cashier believe the bill is queued.
+    paint();
+    say('Out of storage: this bill could NOT be saved. Write it down, then sync or free space before billing again.', 'error');
+    try { console.error('[pos-offline] queue save failed even after freeing space'); } catch (e) {}
+    return false;
+  }
   function refmap() { return get('refmap', {}); }
   function uuid() { return 'off-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
   function localNumber() {
@@ -116,7 +154,12 @@
     body.set('pos_ref', ref);
     body.set('offline_at', new Date(entry.at).toISOString());
     entry.body = body.toString();
-    var q = queue(); q.push(entry); saveQueue(q);
+    // Only call it queued if it really was written down. Saying success when the device had no
+    // room left printed a bill nobody would ever be able to sync or even find again.
+    var q = queue(); q.push(entry);
+    if (!saveQueue(q)) {
+      return { success: false, offline: true, message: 'This device is out of storage, so the bill was not saved. Write it down, then sync or free space before billing again.' };
+    }
     return { success: true, offline: true, ref: ref, order_id: 'local:' + ref, order_number: entry.number, kot_id: null, kot_number: null, loyalty: null,
       localKot: kitchen };
   }

@@ -19,7 +19,14 @@ self.addEventListener('activate', function(event) {
     caches.keys().then(function(cacheNames) {
       return Promise.all(
         cacheNames.map(function(name) {
-          // Delete ALL old caches so fresh content is always served (the dashboard copy is refreshed on its next load)
+          // Old page/asset caches go, so fresh content is always served after a deploy.
+          //
+          // SHELL_CACHE stays. It holds the copy of the dashboard that lets the POS open with no
+          // internet, and it was being deleted on every version bump — so each deploy quietly
+          // took offline billing away until somebody opened the dashboard online again. The shell
+          // is refreshed on its next online load anyway, so keeping it costs nothing and a
+          // restaurant that is offline when a deploy lands can still bill.
+          if (name === SHELL_CACHE) return Promise.resolve(false);
           return caches.delete(name);
         })
       );

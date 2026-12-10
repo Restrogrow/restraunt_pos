@@ -8,32 +8,23 @@ self.addEventListener('install', function(event) {
 });
 
 self.addEventListener('activate', function(event) {
-  event.waitUntil(
-    caches.keys().then(function(cacheNames) {
-      return Promise.all(
-        cacheNames.map(function(name) {
-          return caches.delete(name);
-        })
-      );
-    }).then(function() {
-      return self.clients.claim();
-    }).catch(function() {
-      return self.clients.claim();
-    })
-  );
+  // Deliberately does NOT clear caches.
+  //
+  // This used to delete every cache it could find. caches.delete() works on the whole origin, not
+  // on this worker's scope, so opening the login page wiped 'rg-shell' — the copy of the dashboard
+  // that website/sw.js keeps so the POS opens with no internet. Anyone logging in, or a second
+  // member of staff signing in on the same tablet, silently took offline billing away from the
+  // till. That is exactly the moment it is needed and nobody would know until it was.
+  //
+  // This worker exists for push notifications and TWA install. It owns no cache of its own.
+  event.waitUntil(self.clients.claim());
 });
 
-self.addEventListener('fetch', function(event) {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    fetch(event.request).catch(function() {
-      return new Response('Offline. Please check your connection.', {
-        status: 200,
-        headers: { 'Content-Type': 'text/html; charset=UTF-8' }
-      });
-    })
-  );
-});
+// No fetch handler on purpose. The one here answered every request with
+// fetch().catch(() => 'Offline. Please check your connection.'), which cached nothing, helped
+// nothing, and replaced real network errors with a page saying the opposite of what had happened.
+// Without one, pages under this scope go to the network normally, and the dashboard stays with
+// website/sw.js, which does have a proper offline strategy.
 
 // ===== PUSH NOTIFICATIONS =====
 self.addEventListener('push', function(event) {
