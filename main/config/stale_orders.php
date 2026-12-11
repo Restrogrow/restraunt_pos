@@ -48,6 +48,15 @@ if (!defined('STALE_ORDER_HOURS')) {
     /** How long an unanswered order waits before it is cancelled. */
     define('STALE_ORDER_HOURS', 24);
 }
+if (!defined('STALE_HELD_ORDER_HOURS')) {
+    /**
+     * A POS "Hold" is a parked bill — a waiter deliberately saved that cart to
+     * come back to it (pos_operations.php, notes = 'Order on hold'). Nobody
+     * forgot it, so it gets a week rather than a day: a tab left open
+     * overnight must never disappear from the held list mid-shift.
+     */
+    define('STALE_HELD_ORDER_HOURS', 168);
+}
 if (!defined('STALE_ORDER_NOTIFY_HOURS')) {
     /** Still worth telling the customer about, up to this age. Beyond it, cancel quietly. */
     define('STALE_ORDER_NOTIFY_HOURS', 72);
@@ -64,7 +73,8 @@ if (!function_exists('staleOrderWhereSql')) {
      *
      * The clock runs from the later of created_at and scheduled_at: an
      * order-ahead that was activated at its scheduled time and then ignored is
-     * late from that time, not from when the customer placed it.
+     * late from that time, not from when the customer placed it. A parked POS
+     * bill waits STALE_HELD_ORDER_HOURS instead — see that constant.
      *
      * @return array{0: string, 1: array} SQL fragment (no WHERE keyword) and its params
      */
@@ -76,8 +86,9 @@ if (!function_exists('staleOrderWhereSql')) {
             AND COALESCE(o.is_scheduled, 0) = 0
             AND o.subscription_id IS NULL
             AND COALESCE(o.source, '') <> 'subscription'
-            AND GREATEST(o.created_at, COALESCE(o.scheduled_at, o.created_at)) < DATE_SUB(NOW(), INTERVAL ? HOUR)";
-        $params = [$hours];
+            AND GREATEST(o.created_at, COALESCE(o.scheduled_at, o.created_at))
+                < DATE_SUB(NOW(), INTERVAL IF(o.notes = 'Order on hold', ?, ?) HOUR)";
+        $params = [max($hours, STALE_HELD_ORDER_HOURS), $hours];
         if ($restaurantId !== null && $restaurantId !== '') {
             $sql .= ' AND o.restaurant_id = ?';
             $params[] = $restaurantId;
