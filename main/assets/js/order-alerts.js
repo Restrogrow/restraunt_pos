@@ -103,7 +103,11 @@
   // Remembered per device (localStorage): once the owner clicks "Turn on" (or closes the bar), it stays gone
   // after every reload. Browsers still need one click per page load before sound can play, so a ring that
   // was blocked (an order came in before any click) starts on the first click / key press instead.
-  var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) {} },
+  };
   ['click', 'keydown', 'touchstart'].forEach(function (ev) {
     document.addEventListener(ev, function () {
       var ov = document.getElementById('newOrderOverlay');
@@ -118,10 +122,26 @@
 
   function refreshChip() {
     var perm = supported ? Notification.permission : 'unsupported';
-    if (perm === 'granted') store.set('rg_alerts_on', '1');   // already allowed on this device: nothing to ask
+    if (perm === 'granted') {   // already allowed on this device: nothing to ask
+      store.set('rg_alerts_on', '1');
+      store.set('rg_alerts_granted', '1');
+    }
     var decided = store.get('rg_alerts_on') === '1' || store.get('rg_alerts_chip_closed') === '1';
-    // ask once per device; ask again only if the browser forgot the permission it was given
-    var show = !decided || (store.get('rg_alerts_on') === '1' && perm === 'default' && store.get('rg_alerts_chip_closed') !== '1');
+    // Ask once per device, and come back only if this device really did have permission and the
+    // browser has since dropped it.
+    //
+    // This used to treat Notification.permission === 'default' on its own as "the browser forgot",
+    // but 'default' is also what you get when the owner never answered the prompt at all — which is
+    // the normal case, especially on a brand-new account where the owner is still setting things up,
+    // and on Chrome, whose quieter prompts are easy to miss entirely. So the bar came back on every
+    // single page load, for ever, with no order anywhere near it. Clicking "Turn on" again just
+    // raised the same ignorable prompt, so there was no way out of it.
+    //
+    // Permission having once been granted is the only honest signal that it was later lost, so that
+    // is what gets remembered. A device that never got permission is simply left alone — the owner
+    // can still switch alerts on any time in Settings › Account › Push notifications.
+    var forgotten = store.get('rg_alerts_granted') === '1' && perm === 'default' && store.get('rg_alerts_chip_closed') !== '1';
+    var show = !decided || forgotten;
     if (!show) { if (chip) { hideChip(); } return; }
     if (chip) return;
     chip = document.createElement('div');
@@ -134,6 +154,12 @@
     chip.querySelector('.rg-alert-on').addEventListener('click', function () {
       store.set('rg_alerts_on', '1');   // saved: the bar doesn't come back on this device
       window.rgEnablePush().then(function (ok) {
+        if (ok) store.set('rg_alerts_granted', '1');
+        // The owner has now been asked and the browser didn't grant it — whether they said no,
+        // dismissed the prompt, or never saw it. Forget that this device was ever granted, so the
+        // bar cannot reappear on the next load and ask the same thing again. Settings › Account ›
+        // Push notifications is still there when they want it.
+        else store.del('rg_alerts_granted');
         if (typeof window.showNotification === 'function') window.showNotification(ok ? 'Order alerts are on for this device' : 'Sound is on. Notifications were not allowed; you can allow them in the browser’s site settings.', ok ? 'success' : 'info');
         var t = document.getElementById('notifications'); if (t && ok) t.checked = true;
         if (chip) { hideChip(); }

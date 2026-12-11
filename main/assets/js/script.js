@@ -1257,7 +1257,14 @@ document.addEventListener("DOMContentLoaded", () => {
         // This used to start at 0 on every load, so the next poll treated whatever was still
         // Pending as brand new and rang like an incoming call again. Accept an order, refresh,
         // and an older one nobody had got to would start ringing — with no new order anywhere.
-        window._rgSeenKey = 'rgSeenOrder:' + ((document.getElementById('restaurantId') || {}).textContent || '').trim();
+        // Scoped to the restaurant. #restaurantId only exists on the owner's dashboard; the manager
+        // and waiter dashboards set window.restaurant_id instead, and reading only the element left
+        // both of those sharing one key called "rgSeenOrder:" — so two restaurants open in the same
+        // browser (exactly what happens while testing a new account) traded their seen-order id, and
+        // one of them rang for an order the other had already dealt with.
+        var rgSeenRid = (window.restaurant_id
+          || ((document.getElementById('restaurantId') || {}).textContent || '')).toString().trim();
+        window._rgSeenKey = 'rgSeenOrder:' + rgSeenRid;
         window._lastSeenOrderId = (function () {
           try { return parseInt(localStorage.getItem(window._rgSeenKey), 10) || 0; } catch (e) { return 0; }
         })();
