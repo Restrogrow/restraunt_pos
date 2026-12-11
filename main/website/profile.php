@@ -1460,6 +1460,10 @@ $pfStyle = (!empty($background_theme) ? "--pf-photo: url('" . $background_theme 
 <script>
 window.globalCurrencySymbol = <?php echo json_encode($currency_symbol ?? '₹', JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?>;
 var TRACK_PAGE_URL = <?php echo json_encode(restaurantPageUrl('track'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;   // the restaurant's own track page (a bare track.php lost the restaurant)
+// A slug gives /slug/track with no query; an id gives track.php?restaurant_id=… which already has
+// one. Always start the next parameter with this, never a bare "?", or the second kind ends up
+// with two and restaurant_id swallows everything after it.
+var TRACK_PAGE_SEP = TRACK_PAGE_URL.indexOf('?') === -1 ? '?' : '&';
 window.restaurantCountry = <?php echo json_encode($country ?? 'India', JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?>;
 window.restaurantDialCode = <?php echo json_encode($phone_dial_code ?? '+91', JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 window.restaurantPhoneMin = <?php echo json_encode((int)($phone_min_digits ?? 10), JSON_HEX_TAG); ?>;
@@ -2054,7 +2058,7 @@ function renderOrderCard(o) {
     var trackCustomer = window.loggedInCustomer || loadCustomerFromStorage();
     var trackPhone = trackCustomer ? (trackCustomer.phone || '') : '';
     if (trackPhone) {
-      html += '<button class="action-btn track" onclick="window.location.href=\'' + TRACK_PAGE_URL + '?order_number=' + encodeURIComponent(orderNum) + '&customer_phone=' + encodeURIComponent(trackPhone) + '\'"><i class="fa-solid fa-location-dot"></i> Track Order</button>';
+      html += '<button class="action-btn track" onclick="window.location.href=\'' + TRACK_PAGE_URL + TRACK_PAGE_SEP + 'order_number=' + encodeURIComponent(orderNum) + '&customer_phone=' + encodeURIComponent(trackPhone) + '\'"><i class="fa-solid fa-location-dot"></i> Track Order</button>';
     }
   }
   if (isRatable) {

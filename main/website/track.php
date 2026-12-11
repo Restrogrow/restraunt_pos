@@ -612,7 +612,9 @@ body { font-family: var(--ui); background: #e7e9ec; color: var(--ink); min-heigh
       <div id="tkPush" hidden data-rg-push data-order="<?php echo htmlspecialchars($order['order_number'], ENT_QUOTES, 'UTF-8'); ?>" data-phone="<?php echo htmlspecialchars($customerPhone, ENT_QUOTES, 'UTF-8'); ?>"
            data-sw="<?php echo htmlspecialchars($website_base_href . 'sw.php', ENT_QUOTES, 'UTF-8'); ?>" data-scope="<?php echo htmlspecialchars($site_root, ENT_QUOTES, 'UTF-8'); ?>"
            data-icon="<?php echo htmlspecialchars((string)($restaurant_logo ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
-           data-page="<?php echo htmlspecialchars(restaurantPageUrl('track') . '?order_number=' . rawurlencode($order['order_number']) . '&k=' . orderTrackCode($order['order_number'], $order['customer_phone']), ENT_QUOTES, 'UTF-8'); ?>"></div>
+           <?php // a slug gives /slug/track with no query, an id gives track.php?restaurant_id=… which has one ?>
+           <?php $tkBase = restaurantPageUrl('track'); $tkSep = strpos($tkBase, '?') === false ? '?' : '&'; ?>
+           data-page="<?php echo htmlspecialchars($tkBase . $tkSep . 'order_number=' . rawurlencode($order['order_number']) . '&k=' . orderTrackCode($order['order_number'], $order['customer_phone']), ENT_QUOTES, 'UTF-8'); ?>"></div>
       <script src="rg-order-push.js?v=<?php echo @filemtime(__DIR__ . '/rg-order-push.js'); ?>" defer></script>
       <?php endif; ?>
       <script>

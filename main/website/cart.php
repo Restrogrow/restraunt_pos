@@ -4327,7 +4327,12 @@ function showSuccessModal(orderNum, scheduledAt) {
     var storedPhone = '';
     try { var cd = JSON.parse(localStorage.getItem('customerDetails') || '{}'); storedPhone = cd.phone || ''; } catch (e) {}
     if (storedPhone) {
-      trackUrl = <?php echo json_encode(restaurantPageUrl('track'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?> + '?order_number=' + encodeURIComponent(orderNum) + '&customer_phone=' + encodeURIComponent(storedPhone);
+      // A restaurant with a slug gets /slug/track, with no query on it; one reached by id gets
+      // track.php?restaurant_id=… , which already has one. Starting the next parameter with "?"
+      // either way gave that second kind two of them, so restaurant_id swallowed the rest of the
+      // URL and Track Order — right after the order was placed — landed on the 404 page.
+      var trackBase = <?php echo json_encode(restaurantPageUrl('track'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+      trackUrl = trackBase + (trackBase.indexOf('?') === -1 ? '?' : '&') + 'order_number=' + encodeURIComponent(orderNum) + '&customer_phone=' + encodeURIComponent(storedPhone);
     }
   }
 
