@@ -238,7 +238,9 @@ body { background: #eef0f4; }
 .btn-google:hover { background: #f8fafc; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
 .btn-google svg { width: 20px; height: 20px; flex: none; }
 body.claim-mode .btn-google { display: none !important; }
-.btn-guest { height: 48px; padding: 0; border-radius: 14px; border: 1.5px solid #e5e7eb; color: #374151; transition: background 0.2s, transform 0.15s; }
+/* the restaurant's own colour, not grey — this is the quick way through checkout, not a footnote.
+   This rule comes after the one above and was quietly undoing it. */
+.btn-guest { height: 48px; padding: 0; border-radius: 14px; border: 1.5px solid var(--primary-red, #e53935); color: var(--primary-red, #e53935); font-weight: 700; transition: background 0.2s, transform 0.15s; }
 .btn-guest:active { transform: scale(0.98); }
 .auth-perks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 22px; }
 .auth-perk { padding: 12px 6px; border-radius: 14px; background: #f9fafb; text-align: center; font-size: 11px; font-weight: 600; color: #4b5563; line-height: 1.3; }
