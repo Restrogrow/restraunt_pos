@@ -102,23 +102,54 @@
   }
 
   /**
-   * Where the page's own buttons are. The BLOCK list above only knows the furniture that is always
-   * in a corner; a card's Edit, a table row's Delete or a staff card's buttons land wherever the
-   * page puts them, and the button was covering those on a dozen screens.
+   * What the page has put on screen that the button must not sit on. The BLOCK list above only knows
+   * the furniture that is always in a corner; a card's Edit, a table row's Delete or a staff card's
+   * buttons land wherever the page puts them.
    *
-   * Measured once per placement and handed to each attempt: the button is fixed, so moving it does
-   * not move them, and asking a busy page for every button's box six times over was the most
-   * expensive thing this script did. getClientRects() answers "is it on screen" without the style
-   * lookup vis() needs.
+   * Each control is widened to the card or row it belongs to. Avoiding the buttons alone was not
+   * enough: a card's buttons are at its foot, so the one band on a card with no button in it is the
+   * band holding its name — and that is exactly where this button kept parking. Measured across the
+   * dashboard it was sitting on a customer's name, a table's number, a category's dish count and the
+   * sales chart, on eight screens out of twelve. Where there is no card it falls back to the
+   * control's own box, as before.
+   *
+   * Widening also makes the list shorter, not longer: a card with six buttons now contributes one
+   * box. That matters, because asking a busy page for every button's box six times over was the most
+   * expensive thing this script did. Measured once per placement and handed to each attempt — the
+   * button is fixed, so moving it does not move them. getClientRects() answers "is it on screen"
+   * without the style lookup vis() needs.
    */
+  var CARD = '.menu-card, .menu-item-card, .ms-card, .card, [class*="-card"], tr, li, .rg-card';
+
+  // small enough to be one card rather than the whole screen
+  function fits(el) { return el.getBoundingClientRect().height < window.innerHeight * 0.8; }
+
   function controlBoxes() {
     var page = document.querySelector('.main-content > .page.active');
     if (!page) return [];
     var list = page.querySelectorAll('button, a[href], select, input, textarea, [onclick], [role="button"]');
-    var out = [];
+    var out = [], seen = [];
     for (var i = 0; i < list.length; i++) {
       var el = list[i];
       if (!el.getClientRects().length) continue;
+      var card = el.closest ? el.closest(CARD) : null;
+      // Climb to the outermost card. A card's buttons usually sit in an inner wrapper of their own
+      // — on the category page it is .menu-actions-card inside .menu-card — and stopping at that
+      // wrapper left the band above it, the one holding the card's name, looking free. That is the
+      // exact band the button kept parking in.
+      if (card) {
+        var up = card.parentElement ? card.parentElement.closest(CARD) : null;
+        while (up && up !== page && page.contains(up) && fits(up)) {
+          card = up;
+          up = up.parentElement ? up.parentElement.closest(CARD) : null;
+        }
+      }
+      // a card that fills the page is the page, not a card: avoiding it would leave nowhere to go
+      if (card && card !== page && page.contains(card) && fits(card)) {
+        if (seen.indexOf(card) !== -1) continue;
+        seen.push(card);
+        el = card;
+      }
       var r = el.getBoundingClientRect();
       if (r.width > 1 && r.height > 1) out.push(r);
     }
@@ -277,6 +308,16 @@
       .concat([document.documentElement, document.querySelector('.sidebar')]);
     nodes.forEach(function (el) { if (el) watch.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] }); });
     watch.observe(document.body, { childList: true });   // chips and bars appended straight to the body
+
+    // The one that matters most: a page's cards arrive from a fetch a moment after the page opens,
+    // and watching only its attributes meant nothing marked the button dirty when they did. It kept
+    // the spot it had worked out against an empty page — which is always clear — and sat there on
+    // whatever landed under it until the twelve-second sweep came round. That is why it was found
+    // on a customer's name, a table's number and a category's dish count. Debounced by the 300ms
+    // above, and the handler only sets a flag, so a page filling in costs one placement, not one
+    // per row.
+    var active = document.querySelector('.main-content > .page.active');
+    if (active) watch.observe(active, { childList: true, subtree: true });
   }
 
   // A page draws its header first and loads its cards a moment later, so where the corner is free
