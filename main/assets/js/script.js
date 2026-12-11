@@ -4450,6 +4450,40 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Delete menu item function
+  /**
+   * Take an order off the books — a test order, a mistake, an obvious prank.
+   *
+   * Cancelled and Deleted are different things and both are worth having: Cancel keeps the order on
+   * the list, with a reason, as a record that someone really did place it and it fell through.
+   * Delete is for the ones that should never have been in the books at all.
+   *
+   * Soft delete on the server (api/delete_order.php), so it is still in the database for anyone who
+   * goes looking, and it keeps a note of who did it. Undo for a few seconds first, the same as every
+   * other delete here — no confirm box, which is faster and harder to get wrong than one more
+   * dialog to click through.
+   *
+   * The server has the last word: it refuses a paid or Completed order and says why.
+   */
+  window.rgDeleteOrder = function (orderId, orderNumber) {
+    rgUndo({
+      html: rgUndo.label('Deleted order', '#' + orderNumber),
+      hide: rgUndo.rows('.order-card[data-order-id="' + orderId + '"]'),
+      request: { url: '../api/delete_order.php', body: { orderId: orderId } },
+      onDone: function () {
+        // both lists can be on screen; refresh whichever is
+        if (document.getElementById('onlineOrdersList') && typeof loadOnlineOrders === 'function') loadOnlineOrders();
+        if (document.getElementById('ordersList') && typeof loadOrders === 'function') loadOrders();
+        if (typeof fetchPendingCount === 'function') fetchPendingCount();
+      },
+      onError: function (msg) {
+        showNotification(msg || 'Could not delete this order', 'error');
+        // it is still there: put the row back rather than leaving a gap
+        if (document.getElementById('onlineOrdersList') && typeof loadOnlineOrders === 'function') loadOnlineOrders();
+        if (document.getElementById('ordersList') && typeof loadOrders === 'function') loadOrders();
+      }
+    });
+  };
+
   window.deleteMenuItem = function(menuItemId, menuItemName) {
     // no "are you sure": it goes away at once with Undo for a few seconds (assets/js/rg-undo.js)
     rgUndo({

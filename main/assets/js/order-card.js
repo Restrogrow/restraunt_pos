@@ -143,8 +143,15 @@
     // Update payment: method (Cash, UPI, Card...) and paid / part paid / refunded, in a modal
     if (st !== 'Pending' && !(stopped && ps === 'Pending') && ps !== 'Refunded') round += '<button type="button" class="o2-rb o2-paid" title="Update payment" aria-label="Update payment" onclick="rgUpdatePayment(' + id + ')">' + ic('payments') + '</button>';
     if (!stopped && !done && st !== 'Pending') round += '<button type="button" class="o2-rb o2-cancel" title="Cancel order" aria-label="Cancel order" onclick="updateOrderStatus(' + id + ', \'Cancelled\')">' + ic('block') + '</button>';
+    // Off the books altogether — a test order, a mistake, an obvious prank. Cancel keeps the order
+    // on the list as a record that someone really placed it; this is for the ones that should never
+    // have been there. Shown only where api/delete_order.php would allow it, so it is never a
+    // button that fails: money already taken is a refund, and a Completed order is food served.
+    if (!done && ps !== 'Paid' && ps !== 'Partially Paid' && ps !== 'Refunded') {
+      round += '<button type="button" class="o2-rb o2-del" title="Delete order" aria-label="Delete order" onclick="rgDeleteOrder(' + id + ', \'' + num + '\')">' + ic('delete') + '</button>';
+    }
 
-    return '<div class="order-card oc o2 oc-' + S[1] + (stopped ? ' oc-stopped' : '') + '" data-status="' + esc(st) + '">' +
+    return '<div class="order-card oc o2 oc-' + S[1] + (stopped ? ' oc-stopped' : '') + '" data-status="' + esc(st) + '" data-order-id="' + id + '">' +
       head + strips + badges + itemsHtml + (info ? '<div class="o2-info">' + info + '</div>' : '') + extra +
       '<div class="o2-sum"><span class="o2-when" title="Order placed">' + ic('schedule') + placed + '</span><div class="o2-amt">' + payTag + '<b>' + money(o.total) + '</b></div></div>' +
       '<div class="o2-foot"><div class="o2-main">' + main + '</div><div class="o2-round">' + round + '</div></div></div>';
@@ -206,8 +213,18 @@
       small += '<a class="oc-sbtn oc-wa" target="_blank" rel="noopener" href="https://wa.me/' + esc(waNum(window.whatsappPhone)) + '?text=' + encodeURIComponent(txt) + '">' + ic('chat') + 'WhatsApp</a>';
     }
     if (!stopped && !done && !(online && st === 'Pending')) small += '<button type="button" class="oc-sbtn oc-cancel" onclick="updateOrderStatus(' + id + ', \'Cancelled\')">' + ic('block') + 'Cancel</button>';
+    // Take a mistaken or spam order off the books altogether. Cancel leaves it on the list with a
+    // line through it; this is for the ones that should never have been there.
+    //
+    // Offered only where api/delete_order.php would actually allow it, so the button is never a
+    // button that fails: money already taken is a refund, not a deletion, and a Completed order is
+    // food that was served. Only this dashboard draws these cards, and it sends every role except
+    // the owner to their own screen, so the Admin-or-Manager rule the API enforces is already met.
+    if (!done && ps !== 'Paid' && ps !== 'Partially Paid' && ps !== 'Refunded') {
+      small += '<button type="button" class="oc-sbtn oc-del" onclick="rgDeleteOrder(' + id + ', \'' + num + '\')">' + ic('delete') + 'Delete</button>';
+    }
 
-    return '<div class="order-card oc oc-' + S[1] + (stopped ? ' oc-stopped' : '') + '" data-status="' + esc(st) + '">' +
+    return '<div class="order-card oc oc-' + S[1] + (stopped ? ' oc-stopped' : '') + '" data-status="' + esc(st) + '" data-order-id="' + id + '">' +
       '<div class="oc-top"><div class="oc-id"><b>#' + num + '</b><small>' + ic(TYPE_ICON[tKey] || 'receipt_long') + esc(type || 'Order') + ' · ' + when(o.created_at) + '</small></div>' +
       '<div class="oc-total">' + money(o.total) + '</div></div>' +
       '<div class="oc-badges"><span class="oc-st">' + esc(S[0]) + '</span><span class="oc-pay ' + pay[1] + '">' + esc(pay[0]) + '</span></div>' +

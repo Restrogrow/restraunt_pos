@@ -2150,6 +2150,10 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
 .oc-paid { color: #15803d; } .oc-paid .material-symbols-rounded { color: #16a34a; }
 .oc-wa { color: #15803d; } .oc-wa .material-symbols-rounded { color: #16a34a; }
 .oc-cancel { color: #dc2626; } .oc-cancel .material-symbols-rounded { color: #dc2626; } .oc-cancel:hover { background: #fef2f2; border-color: #fecaca; }
+/* Delete an order off the books. Deliberately a quieter grey than Cancel's red: Cancel is the
+   everyday action an owner reaches for, Delete is the rare one, and the louder of the two should
+   be the one they mean more often. */
+.oc-del { color: #6b7280; } .oc-del .material-symbols-rounded { color: #6b7280; } .oc-del:hover { color: #dc2626; background: #fef2f2; border-color: #fecaca; }
 .oc .loading-spinner { width: 14px; height: 14px; }
 
 /* ── orders: refined tabs, stage chips and calmer cards (overrides above) ── */
@@ -2332,6 +2336,8 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
 .o2-rb.o2-wa { color: #16A34A; background: #FFFFFF; border-color: #E5E7EB; }
 .o2-rb.o2-cancel { color: #DC2626; background: #FFFFFF; border-color: #E5E7EB; }
 .o2-rb.o2-cancel:hover { background: #FEF2F2; border-color: #FECACA; }
+.o2-rb.o2-del { color: #9CA3AF; background: #FFFFFF; border-color: #E5E7EB; }
+.o2-rb.o2-del:hover { color: #DC2626; background: #FEF2F2; border-color: #FECACA; }
 .o2-stamp { top: auto; bottom: 64px; right: 14px; border-color: rgba(249,115,22,.3); color: rgba(249,115,22,.32); }
 @media (prefers-reduced-motion: no-preference) { .page.lg .order-card.o2 { transition: border-color .15s, box-shadow .15s; } }
 /* online card: payment shown next to the total (no stamp) */
