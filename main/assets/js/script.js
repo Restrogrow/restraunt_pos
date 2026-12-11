@@ -2156,6 +2156,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // Disable save button and show loading
+    let saved = false;
     saveBtn.disabled = true;
     saveBtn.textContent = isEdit ? "Updating..." : "Saving...";
 
@@ -2192,9 +2193,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (result.success) {
         showMessage(result.message, "success");
+        saved = true;
         setTimeout(() => {
           closeMenuModal();
           loadMenus(); // Refresh the menu list
+          if (saveBtn) {   // ready again, now the form is off the screen
+            saveBtn.disabled = false;
+            saveBtn.textContent = isEdit ? "Update Category" : "Save Category";
+          }
           // If menu was updated with new image, reload page to clear cache
           if (isEdit && menuImageBase64 && menuImageBase64.value) {
             setTimeout(function() { location.reload(); }, 500);
@@ -2207,8 +2213,8 @@ document.addEventListener("DOMContentLoaded", () => {
       console.error("Error:", error);
       showMessage("Network error. Please check your connection and try again.", "error");
     } finally {
-      // Re-enable save button
-      if (saveBtn) {
+      // Only when there is still something to do here — see the menu item handler for why
+      if (saveBtn && !saved) {
         saveBtn.disabled = false;
         saveBtn.textContent = isEdit ? "Update Category" : "Save Category";
       }
@@ -3190,9 +3196,10 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     
+    let saved = false;
     saveBtn.disabled = true;
     saveBtn.textContent = isEdit ? "Updating..." : "Saving...";
-    
+
     try {
       const formData = new FormData();
       formData.append("action", isEdit ? "update_subcategory" : "add_subcategory");
@@ -3211,9 +3218,12 @@ document.addEventListener("DOMContentLoaded", () => {
       
       if (result.success) {
         showMessage(result.message, "success");
+        saved = true;
         setTimeout(() => {
           window.closeSubcategoryModal();
           loadSubcategories(menuId);
+          saveBtn.disabled = false;   // ready again, now the form is off the screen
+          saveBtn.textContent = isEdit ? "Update Subcategory" : "Save Subcategory";
         }, 1000);
       } else {
         showMessage(result.message || "Error processing request.", "error");
@@ -3222,8 +3232,10 @@ document.addEventListener("DOMContentLoaded", () => {
       console.error("Error:", error);
       showMessage("Network error. Please try again.", "error");
     } finally {
-      saveBtn.disabled = false;
-      saveBtn.textContent = isEdit ? "Update Subcategory" : "Save Subcategory";
+      if (!saved) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = isEdit ? "Update Subcategory" : "Save Subcategory";
+      }
     }
   };
   
@@ -3938,6 +3950,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     
     // Disable save button and show loading
+    let saved = false;
     menuItemSaveBtn.disabled = true;
     menuItemSaveBtn.textContent = isEdit ? "Updating..." : "Saving...";
 
@@ -3951,9 +3964,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (result.success) {
         showMenuItemMessage(result.message, "success");
+        saved = true;
         setTimeout(() => {
           closeMenuItemModal();
           loadMenuItems(); // Refresh the menu items list
+          // Ready again for the next one, now the form it belonged to is off the screen.
+          // It has to happen here: opening the modal sets the button's words but not its
+          // disabled state, so leaving it off would have left Save dead until a reload.
+          menuItemSaveBtn.disabled = false;
+          menuItemSaveBtn.textContent = isEdit ? "Update Menu Item" : "Save Menu Item";
         }, 1500);
       } else {
         showMenuItemMessage(result.message || "Error processing request. Please try again.", "error");
@@ -3962,8 +3981,12 @@ document.addEventListener("DOMContentLoaded", () => {
       console.error("Error:", error);
       showMenuItemMessage("Network error. Please check your connection and try again.", "error");
     } finally {
-      // Re-enable save button
-      if (menuItemSaveBtn) {
+      // Put the button back only if there is still something to do here. On success the modal stays
+      // on screen for another second and a half so the "saved" message can be read, and re-enabling
+      // during that gap handed the owner a live Save button on a form they had already submitted —
+      // one more impatient click made a second dish. Nothing on the server stopped it: two dishes
+      // with the same name, same price, both on the website. Proven on the demo restaurant.
+      if (menuItemSaveBtn && !saved) {
         menuItemSaveBtn.disabled = false;
         menuItemSaveBtn.textContent = isEdit ? "Update Menu Item" : "Save Menu Item";
       }
@@ -4579,6 +4602,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       // Disable save button and show loading
+      let saved = false;
       areaSaveBtn.disabled = true;
       areaSaveBtn.textContent = isEdit ? "Updating..." : "Saving...";
 
@@ -4607,9 +4631,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (result.success) {
           showMessage(result.message, "success");
+          saved = true;
           setTimeout(() => {
             closeAreaModal();
             loadAreas(); // Refresh the area list
+            areaSaveBtn.disabled = false;   // ready again, now the form is off the screen
+            areaSaveBtn.textContent = isEdit ? "Update Area" : "Save Area";
           }, 1500);
         } else {
           showMessage(result.message || "Error processing request. Please try again.", "error");
@@ -4619,9 +4646,11 @@ document.addEventListener("DOMContentLoaded", () => {
         console.error("Error:", error);
         showMessage("Network error. Please check your connection and try again.", "error");
       } finally {
-        // Re-enable save button
-        areaSaveBtn.disabled = false;
-        areaSaveBtn.textContent = isEdit ? "Update Area" : "Save Area";
+        // Only when there is still something to do here — see the menu item handler for why
+        if (!saved) {
+          areaSaveBtn.disabled = false;
+          areaSaveBtn.textContent = isEdit ? "Update Area" : "Save Area";
+        }
       }
     });
   }
@@ -4818,6 +4847,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       // Disable save button and show loading
+      let saved = false;
       tableSaveBtn.disabled = true;
       tableSaveBtn.textContent = isEdit ? "Updating..." : "Saving...";
 
@@ -4848,9 +4878,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (result.success) {
           showMessage(result.message, "success");
+          saved = true;
           setTimeout(() => {
             closeTableModal();
             loadTables(); // Refresh the table list
+            tableSaveBtn.disabled = false;   // ready again, now the form is off the screen
+            tableSaveBtn.textContent = isEdit ? "Update Table" : "Save Table";
           }, 1500);
         } else {
           showMessage(result.message || "Error processing request. Please try again.", "error");
@@ -4860,9 +4893,11 @@ document.addEventListener("DOMContentLoaded", () => {
         console.error("Error:", error);
         showMessage("Network error. Please check your connection and try again.", "error");
       } finally {
-        // Re-enable save button
-        tableSaveBtn.disabled = false;
-        tableSaveBtn.textContent = isEdit ? "Update Table" : "Save Table";
+        // Only when there is still something to do here — see the menu item handler for why
+        if (!saved) {
+          tableSaveBtn.disabled = false;
+          tableSaveBtn.textContent = isEdit ? "Update Table" : "Save Table";
+        }
       }
     });
   }
@@ -6082,6 +6117,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       // Disable save button and show loading
+      let saved = false;
       reservationSaveBtn.disabled = true;
       reservationSaveBtn.textContent = isEdit ? "Updating..." : "Reserving...";
 
@@ -6196,9 +6232,12 @@ document.addEventListener("DOMContentLoaded", () => {
           console.log("Message:", result.message);
           clearReservationFormErrors();
           showMessage(result.message, "success");
+          saved = true;
           setTimeout(() => {
             closeReservationModal();
             loadReservations(); // Refresh the reservation list
+            reservationSaveBtn.disabled = false;   // ready again, now the form is off the screen
+            reservationSaveBtn.textContent = isEdit ? "Update Reservation" : "Reserve Now";
           }, 1500);
         } else {
           console.error("=== Request Failed ===");
@@ -6230,9 +6269,12 @@ document.addEventListener("DOMContentLoaded", () => {
         console.error("Full Error Object:", error);
         showMessage("Network error: " + error.message + ". Check console for details.", "error");
       } finally {
-        // Re-enable save button
-        reservationSaveBtn.disabled = false;
-        reservationSaveBtn.textContent = isEdit ? "Update Reservation" : "Reserve Now";
+        // Only when there is still something to do here — see the menu item handler for why.
+        // Nothing on the server rejects a repeat, so this one booked the same table twice.
+        if (!saved) {
+          reservationSaveBtn.disabled = false;
+          reservationSaveBtn.textContent = isEdit ? "Update Reservation" : "Reserve Now";
+        }
       }
     });
   }
