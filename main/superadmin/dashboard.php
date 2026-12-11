@@ -1545,7 +1545,7 @@ require_once __DIR__ . '/../config/countries.php';
               <button class="btn btn-outline btn-sm" onclick="openAdminPanel(${r.id})">Open</button>
             </div>
           `).join('');
-          document.getElementById('recentActivity').innerHTML = html || '<div style="padding:20px;text-align:center;color:var(--muted);">No recent activity</div>';
+          rgEl('recentActivity').innerHTML = html || '<div style="padding:20px;text-align:center;color:var(--muted);">No recent activity</div>';
         }
       } catch(e) { console.error('Error loading activity:', e); }
     }
@@ -1724,7 +1724,7 @@ require_once __DIR__ . '/../config/countries.php';
           `).join('') || '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--muted);">No payments found</td></tr>';
         }
       } catch(e) { 
-        document.getElementById('paymentsTbody').innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--muted);">Error loading payments</td></tr>';
+        rgEl('paymentsTbody').innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--muted);">Error loading payments</td></tr>';
         console.error('Error loading payments:', e); 
       }
     }
@@ -2055,8 +2055,8 @@ require_once __DIR__ . '/../config/countries.php';
       document.getElementById('acCount').textContent = off ? `${all - off} of ${all} pages on · ${off} off` : `Everything on (${all} pages)`;
     }
     function acRender(off) {
-      document.getElementById('acPresets').innerHTML = acData.presets.map(p => `<button type="button" data-ac-preset="${p.key}">${saEsc(p.label)}</button>`).join('');
-      document.getElementById('acGrid').innerHTML = acData.modules.map(m => `
+      rgEl('acPresets').innerHTML = acData.presets.map(p => `<button type="button" data-ac-preset="${p.key}">${saEsc(p.label)}</button>`).join('');
+      rgEl('acGrid').innerHTML = acData.modules.map(m => `
         <div class="ac-mod" data-ac-mod="${m.key}">
           <div class="ac-mh"><span class="material-symbols-rounded">${m.icon}</span>
             <div class="ac-mt">${saEsc(m.label)}<small>${saEsc(m.desc)}</small></div>
@@ -2068,7 +2068,7 @@ require_once __DIR__ . '/../config/countries.php';
     window.openAccess = async function (id) {
       acId = id; acData = null;
       document.getElementById('acName').textContent = '';
-      document.getElementById('acGrid').innerHTML = '<div class="ac-sub">Loading…</div>';
+      rgEl('acGrid').innerHTML = '<div class="ac-sub">Loading…</div>';
       acModal.classList.add('active');
       try {
         const d = await (await fetch('api.php?action=getAccess&id=' + id)).json();
@@ -2076,7 +2076,7 @@ require_once __DIR__ . '/../config/countries.php';
         acData = d;
         document.getElementById('acName').textContent = '· ' + d.restaurant;
         acRender(d.off || []);
-      } catch (e) { document.getElementById('acGrid').innerHTML = `<div class="ac-sub">${saEsc(e.message)}</div>`; }
+      } catch (e) { rgEl('acGrid').innerHTML = `<div class="ac-sub">${saEsc(e.message)}</div>`; }
     };
     acModal.addEventListener('change', e => {
       const sw = e.target.closest('.ac-sw input');
@@ -2649,7 +2649,7 @@ require_once __DIR__ . '/../config/countries.php';
     });
 
     function loadMenuRestaurants() {
-      document.getElementById('menuRestaurantSelect').innerHTML = '<option value="">Select a restaurant...</option>';
+      rgEl('menuRestaurantSelect').innerHTML = '<option value="">Select a restaurant...</option>';
       document.getElementById('menuPickInput').value = '';
       document.getElementById('menuCategoriesSection').style.display = 'none';
     }
@@ -2943,6 +2943,18 @@ Current categories already in this system: ${cats.length > 0 ? cats.join(', ') :
     // The rows currently drawn in the table. customDuration() reads the name from here instead of
     // taking it through the onclick attribute (see the note on that function).
     let subAllRestaurants = [];
+
+  /**
+   * An element by id that is always safe to write to.
+   *
+   * Renderers here run after a fetch, by which time the user may have moved to another section and
+   * the element is gone. "document.getElementById('x').innerHTML = …" then threw, which aborted the
+   * rest of the function — so the spinner was never removed and the screen sat there looking stuck.
+   * Writing to this stand-in instead does nothing and lets the function finish.
+   */
+  function rgEl(id) {
+    return document.getElementById(id) || { style: {}, dataset: {}, classList: { add: function () {}, remove: function () {}, toggle: function () {} } };
+  }
 
     let subCountsAt = 0;   // as Restaurants: counts on changes, else at least once a minute
     async function loadSubscriptions(counts = true) {

@@ -2576,7 +2576,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Show error on dashboard
       document.getElementById('todayRevenue').textContent = 'Error';
       document.getElementById('todayOrders').textContent = 'Error';
-      document.getElementById('recentOrders').innerHTML = '<p style="color: red;">Error loading data. Check console.</p>';
+      rgEl('recentOrders').innerHTML = '<p style="color: red;">Error loading data. Check console.</p>';
     } finally {
       window._loadingDashboardStats = false;
     }
@@ -9911,11 +9911,11 @@ window.logout = logout;
         window.deliveryRatePerKm = data.delivery_rate_per_km || 0;
         displayOnlineOrders(data.orders);
       } else {
-        document.getElementById('onlineOrdersList').innerHTML = '<div class="error">Failed to load online orders</div>';
+        rgEl('onlineOrdersList').innerHTML = '<div class="error">Failed to load online orders</div>';
       }
     } catch (error) {
       console.error('Error loading online orders:', error);
-      document.getElementById('onlineOrdersList').innerHTML = '<div class="error">Error loading online orders</div>';
+      rgEl('onlineOrdersList').innerHTML = '<div class="error">Error loading online orders</div>';
     }
   }
 
@@ -9985,6 +9985,18 @@ window.logout = logout;
     } catch(e) {}
   }
   window.stopNewOrderRing = stopNewOrderRing;
+
+  /**
+   * An element by id that is always safe to write to.
+   *
+   * Renderers here run after a fetch, by which time the user may have moved to another section and
+   * the element is gone. "document.getElementById('x').innerHTML = …" then threw, which aborted the
+   * rest of the function — so the spinner was never removed and the screen sat there looking stuck.
+   * Writing to this stand-in instead does nothing and lets the function finish.
+   */
+  function rgEl(id) {
+    return document.getElementById(id) || { style: {}, dataset: {}, classList: { add: function () {}, remove: function () {}, toggle: function () {} } };
+  }
   window.startNewOrderRing = startNewOrderRing;
 
   // Browsers refuse to autoplay audio until the page has seen a real user
@@ -10477,11 +10489,11 @@ async function loadOrders() {
       // Store data for export
       window.currentOrdersData = data.orders;
     } else {
-      document.getElementById('ordersList').innerHTML = '<div class="error">Failed to load orders</div>';
+      rgEl('ordersList').innerHTML = '<div class="error">Failed to load orders</div>';
     }
   } catch (error) {
     console.error('Error loading orders:', error);
-    document.getElementById('ordersList').innerHTML = '<div class="error">Error loading orders</div>';
+    rgEl('ordersList').innerHTML = '<div class="error">Error loading orders</div>';
   }
 }
 
