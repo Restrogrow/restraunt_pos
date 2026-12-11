@@ -1991,7 +1991,7 @@ window.socialLinks = {
   ?>">
     <div class="top-bar">
       <div style="position:relative">
-        <button class="more-btn" onclick="toggleDropdown()"><i class="fa fa-ellipsis-v"></i></button>
+        <button class="more-btn" aria-label="More options" title="More options" onclick="toggleDropdown()"><i class="fa fa-ellipsis-v"></i></button>
         <div class="more-dropdown" id="moreDropdown">
           <?php require_once __DIR__ . '/../config/restaurant_contact.php'; $rgPhones = rgPhones($restaurant_phone ?? '', $restaurant_phone_2 ?? ''); ?>
           <a onclick="closeDropdown();window.location.href='tel:<?php echo htmlspecialchars($rgPhones[0] ?? '', ENT_QUOTES, 'UTF-8'); ?>'"><i class="fa fa-phone"></i> Call</a>
@@ -2046,7 +2046,7 @@ window.socialLinks = {
   <div class="grid-btn-rapper">
     <div class="gradient-search-container">
       <input type="text" class="gradient-search-input" id="searchInput" placeholder="Search your favorite food fast ⚡">
-      <button type="button" class="gradient-search-button"><i class="fa-solid fa-magnifying-glass"></i></button>
+      <button type="button" class="gradient-search-button" aria-label="Search the menu" title="Search the menu"><i class="fa-solid fa-magnifying-glass"></i></button>
     </div>
   </div>
 
@@ -2523,14 +2523,18 @@ function renderQtyControl(itemId, item) {
   if (item && item.is_available == 0) return '';
   var hasVar = item && item.has_variations && item.variations && item.variations.length > 0;
   var qty = getItemTotalQty(itemId);
+  // The + is the main thing anyone does on this page, and it was a bare icon: a screen reader
+  // announced "button" with no idea which dish it belonged to, and with one per row there was no
+  // way to tell them apart. Name the dish in the label.
+  var aLabel = escHtml(item && (item.item_name_translated || item.item_name_en || item.name) || 'this item');
   if (qty === 0) {
     if (hasVar) {
-      return '<button class="add-btn" onclick="event.stopPropagation();showItemDetail(' + item._ci + ',' + item._ii + ')"><i class="fa fa-plus"></i></button>';
+      return '<button class="add-btn" aria-label="Choose options for ' + aLabel + '" title="Choose options for ' + aLabel + '" onclick="event.stopPropagation();showItemDetail(' + item._ci + ',' + item._ii + ')"><i class="fa fa-plus"></i></button>';
     }
-    return '<button class="add-btn" onclick="event.stopPropagation();addToCart(' + itemId + ')"><i class="fa fa-plus"></i></button>';
+    return '<button class="add-btn" aria-label="Add ' + aLabel + ' to cart" title="Add ' + aLabel + ' to cart" onclick="event.stopPropagation();addToCart(' + itemId + ')"><i class="fa fa-plus"></i></button>';
   }
   if (hasVar) {
-    return '<button class="add-btn" onclick="event.stopPropagation();showItemDetail(' + item._ci + ',' + item._ii + ')"><span>' + qty + '</span></button>';
+    return '<button class="add-btn" aria-label="' + qty + ' in cart. Change ' + aLabel + '" title="Change ' + aLabel + '" onclick="event.stopPropagation();showItemDetail(' + item._ci + ',' + item._ii + ')"><span>' + qty + '</span></button>';
   }
   return '<div class="qty-control">' +
     '<button onclick="event.stopPropagation();removeFromCart(' + itemId + ')"><i class="fa fa-minus"></i></button>' +

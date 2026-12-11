@@ -1926,10 +1926,13 @@ function renderCartBtn(itemId, item) {
   if (qty === 0 || hasVar) {
     return '<button class="add-btn" onclick="event.stopPropagation();showItemDetail(' + itemId + ')">Add To Cart</button>';
   }
+  // plus and minus were bare icons: a screen reader read "button button" with nothing to say
+  // which dish, and there is one pair per row
+  var qLabel = escapeHtml((item && (item.item_name_translated || item.item_name_en || item.name)) || 'this item');
   return '<div class="qty-inline">' +
-    '<button onclick="event.stopPropagation();removeFromCart(' + itemId + ')"><i class="fa fa-minus"></i></button>' +
+    '<button aria-label="Remove one ' + qLabel + '" title="Remove one" onclick="event.stopPropagation();removeFromCart(' + itemId + ')"><i class="fa fa-minus"></i></button>' +
     '<span class="qty-num">' + qty + '</span>' +
-    '<button onclick="event.stopPropagation();addToCart(' + itemId + ')"><i class="fa fa-plus"></i></button>' +
+    '<button aria-label="Add one more ' + qLabel + '" title="Add one more" onclick="event.stopPropagation();addToCart(' + itemId + ')"><i class="fa fa-plus"></i></button>' +
   '</div>';
 }
 

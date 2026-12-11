@@ -2201,6 +2201,14 @@ function renderUpsell(keys, total) {
   });
   var goal = upsellGoal(total);
   var list = RGUpsell.rank(upsellData, lines, flatItems, { total: total, goal: goal });
+
+  // "Complete your meal" sells with the photo — a card reading "No Image" does the opposite of
+  // what the row is there for. Prefer dishes that have one, and only fall back to the rest if
+  // there would otherwise be nothing to show (a restaurant that has uploaded no photos at all
+  // should still get the row).
+  var withPhoto = list.filter(function (o) { return (o.item && (o.item.item_image || o.item.image) || '').toString().trim() !== ''; });
+  if (withPhoto.length) list = withPhoto;
+
   if (!list.length) { box.innerHTML = ''; return; }
   var cur = getCurrency();
   var sub = goal && list.some(function(o) { return o.unlock; })
@@ -3100,6 +3108,23 @@ function refreshCheckoutTotal() {
     var ovCharge = rgOrderValueDelivery(baseAmt);
     if (ovCharge !== null) delCharge = ovCharge;
   }
+
+  // Tell the customer why the fee is there and what removes it. Same words the server uses.
+  (function () {
+    var row = document.getElementById('freeDeliveryNote');
+    var txt = document.getElementById('freeDeliveryNoteText');
+    if (!row || !txt) return;
+    var free = parseFloat(window.deliveryFreeAbove) || 0;
+    var pct = parseFloat(window.deliveryPercent) || 0;
+    var on = (window.enableOrderValueDelivery == 1 || window.enableOrderValueDelivery === true);
+    if (!on || !isDelivery || free <= 0 || pct <= 0) { row.style.display = 'none'; return; }
+    row.style.display = 'flex';
+    if (baseAmt >= free) {
+      txt.textContent = 'Free delivery on this order';
+    } else {
+      txt.textContent = 'Add ' + getCurrency() + Math.ceil(free - baseAmt) + ' more for free delivery';
+    }
+  })();
   var vipFree = isDelivery && delCharge > 0 && vipFreeDelivery(getCartTotal().totalPrice);
   if (vipFree) delCharge = 0;
 
@@ -3310,6 +3335,10 @@ function showCheckoutModal(cartData) {
   html += '<div id="deliveryFeeRow" class="summary-row" style="display:none;">';
   html += '<span>Delivery Fee</span><span id="deliveryFeeAmount">' + getCurrency() + '0.00</span>';
   html += '</div>';
+  // Why there is a delivery fee, and what makes it go away. The charge appeared on its own with
+  // no explanation, and the one thing most likely to grow the order — "add a bit more and this
+  // disappears" — was never said. Filled in by refreshCheckoutTotal().
+  html += '<div id="freeDeliveryNote" class="summary-row" style="display:none;"><span style="font-size:.82rem;color:var(--primary-red,#e53935);font-weight:600;" id="freeDeliveryNoteText"></span><span></span></div>';
   var enableGst = window.enableGst == 1 || window.enableGst === true;
   var taxLabel = (window.taxName || 'GST') + ' (' + parseFloat(typeof window.taxPercent === 'number' ? window.taxPercent : 5) + '%)'; if (window.pricesIncludeTax === true) taxLabel += ' incl.';
   html += '<div id="scRow" class="summary-row" style="display:none;"><span>Service charge (' + (parseFloat(window.serviceChargePercent) || 0) + '%)</span><span id="scAmount"></span></div>';
