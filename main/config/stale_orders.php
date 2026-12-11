@@ -126,6 +126,59 @@ if (!function_exists('staleOrderCandidates')) {
     }
 }
 
+if (!function_exists('staleOrdersAutoCloseIfDue')) {
+    /**
+     * Run the auto-close at most once an hour, from whichever process gets there first.
+     *
+     * This exists so the feature does not depend on its own cron entry. Hostinger's shared hosting
+     * has no crontab command over SSH — jobs are added by hand in hPanel — and a feature that only
+     * works after somebody remembers to do that is a feature that quietly does not work. So
+     * cron/owner_brief.php, which is already scheduled and already does other housekeeping, calls
+     * this on every run and this decides whether it is due.
+     *
+     * The admin-poll trigger used by activateDueScheduledOrders() would be wrong here: the whole
+     * point of an unanswered order is that nobody is looking at the dashboard.
+     *
+     * The due-check claims its slot with a conditional UPDATE, so two overlapping runs cannot both
+     * do the work. Returns null when it was not due (or could not safely run), otherwise whatever
+     * staleOrdersAutoClose() returned.
+     */
+    function staleOrdersAutoCloseIfDue(PDO $conn, array $opts = []): ?array
+    {
+        // Opens a transaction per order, so it must not start inside someone else's.
+        if ($conn->inTransaction()) return null;
+
+        $everyMinutes = max(1, (int)($opts['every_minutes'] ?? 55));
+        $key = 'stale_orders_closed_at';
+        $now = date('Y-m-d H:i:s');
+        $due = date('Y-m-d H:i:s', time() - $everyMinutes * 60);
+
+        try {
+            $conn->exec("CREATE TABLE IF NOT EXISTS sa_settings (k VARCHAR(60) PRIMARY KEY, v TEXT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+            // Claim the window. Only the run that actually moves the timestamp does the work.
+            $claim = $conn->prepare("UPDATE sa_settings SET v = ? WHERE k = ? AND (v IS NULL OR v < ?)");
+            $claim->execute([$now, $key, $due]);
+            if ($claim->rowCount() === 0) {
+                // Either it is not due yet, or this is the very first run and the row is missing.
+                $seen = $conn->prepare('SELECT 1 FROM sa_settings WHERE k = ?');
+                $seen->execute([$key]);
+                if ($seen->fetchColumn()) return null;   // not due
+                $first = $conn->prepare('INSERT IGNORE INTO sa_settings (k, v) VALUES (?, ?)');
+                $first->execute([$key, $now]);
+                if ($first->rowCount() === 0) return null;   // another run inserted it first
+            }
+        } catch (Throwable $e) {
+            error_log('staleOrdersAutoCloseIfDue: ' . $e->getMessage());
+            return null;
+        }
+
+        // Smaller batch than a hand-run: this shares a cron with other work, and in steady state
+        // there are only ever a handful. A backlog simply takes a few hours to drain.
+        return staleOrdersAutoClose($conn, $opts + ['limit' => 25]);
+    }
+}
+
 if (!function_exists('staleOrdersAutoClose')) {
     /**
      * Cancel every unanswered order that has waited too long.
