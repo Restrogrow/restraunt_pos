@@ -64,11 +64,29 @@ try {
             ]
         ]);
     } else {
-        echo json_encode([
-            'success' => true,
-            'available' => false,
-            'message' => 'We do not deliver to this pincode yet'
-        ]);
+        // No row for this pincode. Before refusing, check whether this restaurant uses pincode
+        // zones at all — because if it has never set one up there is no list for the customer to
+        // be outside of, and refusing means every delivery customer is turned away at the last
+        // step with "we do not deliver to this pincode yet", including people standing outside the
+        // restaurant. Delivery can be switched on and priced by distance, or flat, or free, with
+        // no zones anywhere; that setup was being read as "delivers nowhere".
+        $any = $conn->prepare("SELECT COUNT(*) FROM delivery_zones WHERE restaurant_id = ? AND is_active = 1");
+        $any->execute([$restaurant_id]);
+        if ((int)$any->fetchColumn() === 0) {
+            echo json_encode([
+                'success' => true,
+                'available' => true,
+                'zone' => null,          // nothing to charge from a zone; the rest of checkout prices it
+                'zones_configured' => false
+            ]);
+        } else {
+            echo json_encode([
+                'success' => true,
+                'available' => false,
+                'zones_configured' => true,
+                'message' => 'We do not deliver to this pincode yet'
+            ]);
+        }
     }
 
 } catch (Throwable $e) {

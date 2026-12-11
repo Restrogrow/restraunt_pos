@@ -3048,12 +3048,21 @@ function checkPincode(pincode) {
         zoneIdEl.value = z.id;
         chargeEl.value = z.delivery_charge;
         updateOrderTotal(z.delivery_charge);
+      } else if (res.success && res.available) {
+        // The restaurant does not use pincode zones at all, so there is no list to be outside of.
+        // Take the pincode and let the rest of checkout work the fee out (distance, flat or free).
+        statusEl.style.display = 'flex';
+        statusEl.innerHTML = '<span class="material-symbols-rounded" style="font-size:18px;color:#22c55e;">check_circle</span>';
+        infoEl.style.display = 'none';
+        infoEl.style.color = '';
+        zoneIdEl.value = '';
+        chargeEl.value = '0';
       } else {
         statusEl.style.display = 'flex';
         statusEl.innerHTML = '<span class="material-symbols-rounded" style="font-size:18px;color:#ef4444;">cancel</span>';
         infoEl.style.display = 'block';
         infoEl.style.color = '#ef4444';
-        infoEl.innerHTML = 'We do not deliver to this pincode yet';
+        infoEl.innerHTML = res.message || 'We do not deliver to this pincode yet';
         zoneIdEl.value = '';
         chargeEl.value = '0';
         feeRow.style.display = 'none';
@@ -3273,9 +3282,15 @@ function showCheckoutModal(cartData) {
   // Pincode manual fallback (hidden by default)
   html += '<div id="pincodeFallback" style="display:none;margin-top:8px;">';
   html += '<div style="display:flex;gap:8px;">';
-  html += '<input type="text" id="chkPincode" class="form-control" placeholder="Or enter pincode manually" maxlength="10" style="flex:1;font-size:12px;" oninput="checkPincode(this.value)">';
+  html += '<input type="text" id="chkPincode" class="form-control" placeholder="Pincode" maxlength="10" style="flex:1;font-size:12px;" oninput="checkPincode(this.value)">';
   html += '<span id="pincodeStatus" style="display:none;align-items:center;padding:0 8px;"></span>';
   html += '</div>';
+  // Somewhere to actually write the address. Typing it by hand was offered as a way round the
+  // address search, but the only boxes it gave were the pincode and an optional landmark — no
+  // house, no street. The pincode went green, nothing else looked outstanding, and Place Order
+  // answered "Please enter your delivery address" with no field to put one in. Nobody delivers
+  // to a pincode, so this is the field that route was missing.
+  html += '<textarea id="chkAddressManual" rows="2" placeholder="Flat / house no., building, street, area" style="width:100%;margin-top:8px;padding:12px 14px;border:2px solid #e0e0e0;border-radius:10px;font-size:13px;font-family:\'Poppins\',sans-serif;outline:none;box-sizing:border-box;resize:vertical;">' + esc((cd && cd.address) || '') + '</textarea>';
   html += '<span onclick="toggleAddressAutocomplete()" style="font-size:11px;color:var(--primary-red, #e17055);cursor:pointer;margin-top:4px;display:inline-block;">Use address search instead</span>';
   html += '</div>';
   html += '<span onclick="togglePincodeFallback()" id="togglePincodeLink" style="font-size:11px;color:var(--primary-red, #e17055);cursor:pointer;display:' + (pincodeDisplay === '' ? 'inline-block' : 'none') + ';margin-top:4px;">Enter pincode manually</span>';
@@ -3742,6 +3757,16 @@ function processOrder(cartData) {
   var email = document.getElementById('chkEmail').value.trim();
   var addressEl = document.getElementById('chkAddressFormatted');
   var address = addressEl ? addressEl.value.trim() : '';
+  // Typed by hand instead of searched: that box is the address, with the pincode on the end so
+  // the rider has the full thing.
+  if (!address) {
+    var manualEl = document.getElementById('chkAddressManual');
+    var manual = manualEl ? manualEl.value.trim() : '';
+    if (manual) {
+      var manualPin = (document.getElementById('chkPincode') || {}).value || '';
+      address = manual + (manualPin.trim() ? ' - ' + manualPin.trim() : '');
+    }
+  }
   var payment = document.getElementById('chkPayment').value;
   var orderTypeRadio = document.querySelector('input[name="orderType"]:checked');
   var orderType = orderTypeRadio ? orderTypeRadio.value : null;
