@@ -2519,8 +2519,20 @@ function oosLabel(item, fallback) {
   var t = item && item.hours_label ? item.hours_label : (fallback || 'Out of Stock');
   return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
 }
+
+// A dish with no price cannot be ordered. Some menus have items left at 0 — real dishes, live on
+// the site, which a customer could add for nothing. Treated exactly like out of stock: still
+// listed, so the restaurant sees it and fixes the price, but not addable.
+// Items with variations are fine: the price lives on the variation, not here.
+function rgNoPrice(item) {
+  if (!item) return false;
+  if (item.has_variations && item.variations && item.variations.length) return false;
+  var p = parseFloat(item.base_price != null ? item.base_price : item.price);
+  return !(p > 0);
+}
 function renderQtyControl(itemId, item) {
   if (item && item.is_available == 0) return '';
+  if (rgNoPrice(item)) return '';
   var hasVar = item && item.has_variations && item.variations && item.variations.length > 0;
   var qty = getItemTotalQty(itemId);
   // The + is the main thing anyone does on this page, and it was a bare icon: a screen reader
@@ -2546,6 +2558,7 @@ function renderQtyControl(itemId, item) {
 function addToCart(itemId, varInfo) {
   var item = getItemById(itemId);
   if (item && item.is_available == 0) return;
+  if (!varInfo && rgNoPrice(item)) return;
   if (varInfo) {
     var key = itemId + '_v' + varInfo.varIdx;
     var existing = cartItems[key];
@@ -2666,7 +2679,7 @@ function renderMenu() {
           miRating.toFixed(1) + ' <i class="fa fa-star" aria-hidden="true"></i>' +
           (item.rating_count ? '<span class="bsl-rating-count">(' + parseInt(item.rating_count, 10) + ')</span>' : '') + '</span>' : '') +
         (miSave > 0 ? '<span class="menu-item-save">' + formatPrice(miSave).replace(/\.00$/, '') + ' OFF</span>' : '');
-      var oos = item.is_available == 0;
+      var oos = item.is_available == 0 || rgNoPrice(item);
       html += '<div class="menu-item' + (oos ? ' oos' : '') + '" onclick="if(!' + oos + ')showItemDetail(' + ci + ',' + ii + ')">' +
         '<div class="menu-item-img">' +
           '<img src="' + getImageUrl(item.item_image || item.image) + '" alt="' + escHtml(item.item_name_translated || item.item_name_en || item.name) + '" loading="lazy">' +

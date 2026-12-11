@@ -907,6 +907,19 @@ $conn->beginTransaction();
             if ($offer !== null) $unitPrice = $offer;
         }
 
+        // A dish left at no price cannot be sold. Some menus have real dishes sitting at 0 — live,
+        // listed, and until now addable for nothing. The website no longer offers them, and this
+        // is the same rule on the server, so a request built by hand cannot take one either.
+        // A deliberate 0 would be indistinguishable from the mistake, and giving food away by
+        // accident is the worse of the two to get wrong.
+        if ($unitPrice <= 0) {
+            $conn->rollBack();
+            ob_end_clean();
+            echo json_encode(['success' => false, 'code' => 'item_unavailable', 'item_id' => $menuItemId,
+                'message' => mb_substr(strip_tags((string)($menuRow['item_name_en'] ?? 'A dish')), 0, 80) . ' is not on sale right now. Please remove it from your cart and try again.'], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+
         // --- Server-side addon price verification ---
         // Look up actual addon prices from DB and validate that each addon
         // exists, is available, and uses the correct price.
