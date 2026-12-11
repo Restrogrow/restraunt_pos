@@ -22,6 +22,14 @@
  *   • not waiting on a schedule       — an order-ahead for Friday is not late.
  *   • not a meal-plan delivery        — a subscription credit was spent on it
  *     (subscription_delivery_generator.php); those are the plan's business.
+ *   • not a POS open bill             — a running tab. It sits at 'Pending' and
+ *     unpaid like an ignored order does, but it is nothing of the kind: the KOT
+ *     went to the kitchen, the food was cooked, and the bill is open because it
+ *     gets settled at the end (pos_operations.php, notes [POS open bill], and
+ *     on this database every one of them is payment_method 'Due' — money a
+ *     customer owes the restaurant). Cancelling one deletes the record of a
+ *     debt. An unsettled tab is a receivable for the owner to chase, not a row
+ *     for a cron to tidy away.
  *   • not soft-deleted.
  *
  * ── Why it goes through the state machine ───────────────────────────────────
@@ -86,6 +94,7 @@ if (!function_exists('staleOrderWhereSql')) {
             AND COALESCE(o.is_scheduled, 0) = 0
             AND o.subscription_id IS NULL
             AND COALESCE(o.source, '') <> 'subscription'
+            AND COALESCE(o.notes, '') NOT LIKE '%[POS open bill]%'
             AND GREATEST(o.created_at, COALESCE(o.scheduled_at, o.created_at))
                 < DATE_SUB(NOW(), INTERVAL IF(o.notes = 'Order on hold', ?, ?) HOUR)";
         $params = [max($hours, STALE_HELD_ORDER_HOURS), $hours];
