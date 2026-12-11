@@ -115,6 +115,24 @@ function orderStatusLockPriority(string $status): int {
     return $p[$status] ?? 0;
 }
 
+/**
+ * Customer-facing notifications (WhatsApp, push, e-mail) fire from
+ * validateAndUpdateOrderStatus() at the bottom of this file. A caller working
+ * through a backlog turns them off first — see config/stale_orders.php, which
+ * closes orders nobody ever answered. Telling someone their order from last
+ * August was "cancelled, a refund is on its way" is worse than saying nothing,
+ * and 150 of those at once is worse still.
+ *
+ * Call with true/false to set, with nothing to read. Deliberately a function
+ * and not a constant: the stale-order cron flips it per order, quiet for the
+ * old ones and loud for the ones placed yesterday.
+ */
+function rgOrderNotifyQuiet(?bool $set = null): bool {
+    static $quiet = false;
+    if ($set !== null) $quiet = $set;
+    return $quiet;
+}
+
 // ─── Atomic UPDATE helpers (SELECT…FOR UPDATE + transition guard) ────────────
 
 /**
@@ -355,7 +373,7 @@ function validateAndUpdateOrderStatus(
     // WhatsApp orders: tell the customer in their chat. Sent after the request is done (the caller
     // has committed by then, and this row lock is long gone); it reads the saved status, so a
     // rolled-back change sends nothing.
-    if (strpos((string)$order['notes'], '[WhatsApp order]') === 0) {
+    if (strpos((string)$order['notes'], '[WhatsApp order]') === 0 && !rgOrderNotifyQuiet()) {
         static $waQueued = [];
         if (empty($waQueued[$orderId])) {
             $waQueued[$orderId] = true;
@@ -368,14 +386,16 @@ function validateAndUpdateOrderStatus(
     }
 
     // push notification to the customer's phone, if they turned it on for this order (also after the request is done)
-    try {
-        require_once __DIR__ . '/customer_push.php';
-        cpQueue($conn, $orderId);
-    } catch (Throwable $e) { error_log('cpQueue: ' . $e->getMessage()); }
+    if (!rgOrderNotifyQuiet()) {
+        try {
+            require_once __DIR__ . '/customer_push.php';
+            cpQueue($conn, $orderId);
+        } catch (Throwable $e) { error_log('cpQueue: ' . $e->getMessage()); }
+    }
 
     // email updates to the customer (accepted, ready, on the way, e-bill), also after the request is done
     static $mailQueued = [];
-    if (empty($mailQueued[$orderId . ':' . $newStatus])) {
+    if (!rgOrderNotifyQuiet() && empty($mailQueued[$orderId . ':' . $newStatus])) {
         $mailQueued[$orderId . ':' . $newStatus] = true;
         register_shutdown_function(function () use ($conn, $orderId) {
             try {

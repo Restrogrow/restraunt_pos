@@ -21,6 +21,9 @@ if (!function_exists('orderStopMessage')) {
             'customer_asked' => 'Cancelled as you asked.',
             'kitchen_issue'  => 'The kitchen ran into a problem with your order.',
             'delivery_issue' => 'The restaurant couldn’t deliver to your address this time.',
+            // config/stale_orders.php, for an order the restaurant never answered. Worded as the
+            // restaurant's own doing, because it was — the customer did nothing wrong here.
+            'expired'        => 'The restaurant didn’t confirm this order in time, so it was cancelled.',
         ];
         return $say[$code] ?? '';
     }
