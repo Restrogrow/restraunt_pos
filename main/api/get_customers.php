@@ -123,14 +123,30 @@ try {
     
     // Merge customers - use customers table as base, update with order data
     $customerMap = [];
+    // Saved customers indexed by their phone as well. A phone is unique per restaurant here
+    // (customer_operations.php refuses a second customer with the same one), so it is the stable
+    // way to recognise someone — a name is typed differently every time it is typed.
+    $savedByPhone = [];
     foreach ($customers as $c) {
         $key = createCustomerKey($c['customer_name'], $c['phone'] ?? '');
         $customerMap[$key] = $c;
+        $ph = normalizePhone($c['phone'] ?? '');
+        if ($ph !== '' && !isset($savedByPhone[$ph])) $savedByPhone[$ph] = $key;
     }
-    
+
+    $gotOrders = [];   // keys whose order totals have been started, so a second group adds to them
+
     // Add/update customers from orders
     foreach ($orderCustomers as $oc) {
         $key = createCustomerKey($oc['customer_name'], $oc['phone'] ?? '');
+        // Their orders carry whatever name was given at the time, which is not necessarily the name
+        // on the saved record. Correcting a typo in a customer's name used to split them in two:
+        // the saved row under the new spelling showing 0 orders and nothing spent, and their whole
+        // history still sitting under the old one. Same phone is the same person.
+        if (!isset($customerMap[$key])) {
+            $ph = normalizePhone($oc['phone'] ?? '');
+            if ($ph !== '' && isset($savedByPhone[$ph])) $key = $savedByPhone[$ph];
+        }
         if (isset($customerMap[$key])) {
             // Update existing customer with order data if missing
             if (empty($customerMap[$key]['phone']) && !empty($oc['phone'])) {
@@ -142,10 +158,22 @@ try {
             if (empty($customerMap[$key]['address']) && !empty($oc['address'])) {
                 $customerMap[$key]['address'] = $oc['address'];
             }
-            // Update spending/visits from orders (use the aggregated values from orders)
-            $customerMap[$key]['total_spent'] = (float)$oc['total_spent'];
-            $customerMap[$key]['total_visits'] = (int)$oc['total_visits'];
-            $customerMap[$key]['last_visit_date'] = $oc['last_visit_date'] ? substr($oc['last_visit_date'], 0, 10) : null;
+            // Spending and visits come from the orders. Added rather than assigned, because more
+            // than one spelling of a name can now land on the same saved customer and the second
+            // one must not wipe out the first one's total.
+            if (!isset($gotOrders[$key])) {
+                $gotOrders[$key] = true;
+                $customerMap[$key]['total_spent'] = 0.0;
+                $customerMap[$key]['total_visits'] = 0;
+                $customerMap[$key]['last_visit_date'] = null;
+            }
+            $customerMap[$key]['total_spent'] += (float)$oc['total_spent'];
+            $customerMap[$key]['total_visits'] += (int)$oc['total_visits'];
+            // the latest of the groups that landed here, not whichever came last
+            $ocLast = $oc['last_visit_date'] ? substr($oc['last_visit_date'], 0, 10) : null;
+            if ($ocLast !== null && ($customerMap[$key]['last_visit_date'] === null || $ocLast > $customerMap[$key]['last_visit_date'])) {
+                $customerMap[$key]['last_visit_date'] = $ocLast;
+            }
         } else {
             // Add new customer from orders
             $customerMap[$key] = [
