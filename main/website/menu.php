@@ -774,9 +774,15 @@ body.has-ms-hint .main-content.has-cart { padding-bottom: 160px; }
 }
 .variant-chip.disabled { opacity: 0.4; cursor: not-allowed; background: #f5f5f5; }
 /* Offers bubble (Offers > Offer Filters in the dashboard) */
+/* Bottom LEFT, not right. Every dish card keeps its ADD button in the right-hand column, over the
+   photo, and this sits in that same column — so scrolling parked it straight on top of ADD again
+   and again. Measured down a phone-width menu: at two scroll positions out of six it was sitting
+   on an ADD button and at two more on a card's favourite heart, and once over an OUT OF STOCK
+   badge. Tapping ADD opened the offers sheet instead. The left-hand column is the dish name and
+   its description, where overlapping costs a few words rather than the order. */
 .offer-bubble {
   position: fixed; z-index: 90;
-  right: max(16px, calc(50% - 212px + 16px));
+  left: max(16px, calc(50% - 212px + 16px));
   bottom: 92px;
   width: 56px; height: 56px; border: 0; border-radius: 50%;
   background: linear-gradient(135deg, var(--primary-red, #e53935), #ff7a45);
