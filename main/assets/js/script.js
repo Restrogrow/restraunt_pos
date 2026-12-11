@@ -7279,15 +7279,25 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   
   // Delete customer
-  window.deleteCustomer = async function(customerId, customerName) {
+  window.deleteCustomer = async function(customerId, customerName, customerPhone, btn) {
     // no "are you sure": it goes away at once with Undo for a few seconds (assets/js/rg-undo.js)
-    const ev = window.event;
+    //
+    // The row comes from the button that was clicked, not from window.event. rgUndo.rowOf reads
+    // event.target, and window.event is only set while an inline handler is running — this function
+    // is async, so by the time it was read the row could not be found and nothing on screen moved.
+    // The owner saw "Deleted customer" over a list that had not changed.
+    //
+    // Name and phone go with the id because most of this list has no customers row to have an id:
+    // those entries are built from order history (api/get_customers.php) and arrive with id null.
+    const row = (btn && btn.closest) ? btn.closest('tr') : rgUndo.rowOf(window.event, 'tr');
     rgUndo({
       html: rgUndo.label('Deleted customer', customerName),
-      hide: rgUndo.rowOf(ev, 'tr'),
-      request: { url: '../controllers/customer_operations.php', body: { action: 'delete', customerId: customerId } },
+      hide: row ? [row] : [],
+      request: { url: '../controllers/customer_operations.php',
+                 body: { action: 'delete', customerId: customerId == null ? '' : customerId,
+                         customerName: customerName || '', phone: customerPhone || '' } },
       onDone: function () { loadCustomers(); },
-      onError: function (msg) { showMessage(msg, "error"); }
+      onError: function (msg) { showMessage(msg, "error"); loadCustomers(); }
     });
   };
   
@@ -7390,7 +7400,7 @@ document.addEventListener("DOMContentLoaded", () => {
               <span class="material-symbols-rounded">edit</span>
               <span>Update</span>
             </button>
-            <button class="btn-action-small delete-btn" onclick="deleteCustomer(${customer.id}, ${JSON.stringify(customer.customer_name).replace(/&/g, '&amp;').replace(/"/g, '&quot;')})">
+            <button class="btn-action-small delete-btn" onclick="deleteCustomer(${customer.id}, ${JSON.stringify(customer.customer_name).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}, ${JSON.stringify(customer.phone || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;')}, this)">
               <span class="material-symbols-rounded">delete</span>
               <span>Delete</span>
             </button>

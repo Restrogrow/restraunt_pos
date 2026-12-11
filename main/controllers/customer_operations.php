@@ -105,7 +105,12 @@ function handleAddCustomer($conn, $restaurant_id) {
     // Insert customer
     $stmt = $conn->prepare("INSERT INTO customers (restaurant_id, customer_name, phone, email) VALUES (?, ?, ?, ?)");
     $stmt->execute([$restaurant_id, $customerName, $phone, $email]);
-    
+
+    // Somebody deleted earlier and now added back is wanted again — drop the marker, or they would
+    // be added and still not appear (config/customer_hidden.php).
+    require_once __DIR__ . '/../config/customer_hidden.php';
+    custUnhide($conn, (string)$restaurant_id, $customerName, $phone);
+
     echo json_encode(['success' => true, 'message' => 'Customer added successfully'], JSON_UNESCAPED_UNICODE);
 }
 
@@ -129,10 +134,13 @@ function handleUpdateCustomer($conn, $restaurant_id) {
     }
     
     // Check if customer exists and belongs to restaurant
-    $checkStmt = $conn->prepare("SELECT id FROM customers WHERE id = ? AND restaurant_id = ?");
+    // Name and phone come back too: a rename changes the key this person is remembered by, so the
+    // old one is needed to clear any deletion marker left under it.
+    $checkStmt = $conn->prepare("SELECT id, customer_name, phone FROM customers WHERE id = ? AND restaurant_id = ?");
     $checkStmt->execute([$customerId, $restaurant_id]);
-    
-    if (!$checkStmt->fetch()) {
+
+    $existingCustomer = $checkStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$existingCustomer) {
         http_response_code(404);
         echo json_encode(['success' => false, 'message' => 'Customer not found'], JSON_UNESCAPED_UNICODE);
         return;
@@ -151,37 +159,63 @@ function handleUpdateCustomer($conn, $restaurant_id) {
     // Update customer
     $stmt = $conn->prepare("UPDATE customers SET customer_name = ?, phone = ?, email = ? WHERE id = ? AND restaurant_id = ?");
     $stmt->execute([$customerName, $phone, $email, $customerId, $restaurant_id]);
-    
+
+    // Editing someone is wanting them, so the same goes here — and a rename changes their key, so
+    // clear the marker under both the old name and the new one.
+    require_once __DIR__ . '/../config/customer_hidden.php';
+    custUnhide($conn, (string)$restaurant_id, $customerName, $phone);
+    if (!empty($existingCustomer['customer_name']) || !empty($existingCustomer['phone'])) {
+        custUnhide($conn, (string)$restaurant_id, $existingCustomer['customer_name'] ?? '', $existingCustomer['phone'] ?? '');
+    }
+
     echo json_encode(['success' => true, 'message' => 'Customer updated successfully'], JSON_UNESCAPED_UNICODE);
 }
 
 function handleDeleteCustomer($conn, $restaurant_id) {
     $customerId = $_POST['customerId'] ?? '';
-    
-    if (empty($customerId)) {
+    // Most of the Customers list has no `customers` row at all — those entries are built from order
+    // history and arrive with id null (api/get_customers.php). Deleting one of them used to answer
+    // "Customer ID is required", so the only people who could be deleted were the ones somebody had
+    // saved by hand. Name and phone identify the rest.
+    $postedName  = trim((string)($_POST['customerName'] ?? ''));
+    $postedPhone = trim((string)($_POST['phone'] ?? ''));
+    $hasId = $customerId !== '' && $customerId !== null && $customerId !== 'null' && $customerId !== '0';
+
+    if (!$hasId && $postedName === '' && $postedPhone === '') {
         http_response_code(400);
         echo json_encode(['success' => false, 'message' => 'Customer ID is required'], JSON_UNESCAPED_UNICODE);
         return;
     }
-    
-    // Check if customer exists and belongs to restaurant
-    $checkStmt = $conn->prepare("SELECT id, customer_name, phone FROM customers WHERE id = ? AND restaurant_id = ?");
-    $checkStmt->execute([$customerId, $restaurant_id]);
-    
-    $delCust = $checkStmt->fetch(PDO::FETCH_ASSOC);
-    if (!$delCust) {
-        http_response_code(404);
-        echo json_encode(['success' => false, 'message' => 'Customer not found'], JSON_UNESCAPED_UNICODE);
-        return;
+
+    $delCust = null;
+    if ($hasId) {
+        $checkStmt = $conn->prepare("SELECT id, customer_name, phone FROM customers WHERE id = ? AND restaurant_id = ?");
+        $checkStmt->execute([$customerId, $restaurant_id]);
+        $delCust = $checkStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        if (!$delCust && $postedName === '' && $postedPhone === '') {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'message' => 'Customer not found'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
     }
-    
-    // Delete customer
-    $stmt = $conn->prepare("DELETE FROM customers WHERE id = ? AND restaurant_id = ?");
-    $stmt->execute([$customerId, $restaurant_id]);
-    
+
+    // Who this is: from the saved row where there is one, otherwise from what the list sent
+    $name  = $delCust['customer_name'] ?? $postedName;
+    $phone = $delCust['phone'] ?? $postedPhone;
+
+    if ($delCust) {
+        $conn->prepare("DELETE FROM customers WHERE id = ? AND restaurant_id = ?")->execute([$customerId, $restaurant_id]);
+    }
+
+    // And the marker that keeps them off the list. Without it their orders rebuild them on the very
+    // next load, which is why deleting a customer used to look like it did nothing at all while
+    // quietly destroying their saved record (config/customer_hidden.php).
+    require_once __DIR__ . '/../config/customer_hidden.php';
+    custHide($conn, (string)$restaurant_id, $name, $phone);
+
     require_once __DIR__ . '/../config/activity_log.php';
-    $ph = (string)($delCust['phone'] ?? '');
-    logActivity($conn, $restaurant_id, 'customer.delete', 'Deleted customer ' . ($delCust['customer_name'] ?: 'without a name') . ($ph !== '' ? ' (…' . substr($ph, -4) . ')' : ''), [], 'customer', $customerId);
+    $ph = (string)$phone;
+    logActivity($conn, $restaurant_id, 'customer.delete', 'Deleted customer ' . ($name ?: 'without a name') . ($ph !== '' ? ' (…' . substr($ph, -4) . ')' : ''), [], 'customer', $hasId ? $customerId : null);
     echo json_encode(['success' => true, 'message' => 'Customer deleted successfully'], JSON_UNESCAPED_UNICODE);
 }
 ?>

@@ -164,6 +164,24 @@ try {
         }
     }
     
+    // Drop anyone the owner has deleted. Their orders are still here and would otherwise rebuild
+    // them on this very load — which is what used to make deleting a customer look like it did
+    // nothing at all, while their saved record really was gone (config/customer_hidden.php).
+    //
+    // Hidden only up to the moment of the deletion: someone who comes back and orders again is a
+    // customer again, and reappears with that new order. Deleting is not a ban.
+    require_once __DIR__ . '/../config/customer_hidden.php';
+    $hiddenMap = custHiddenMap($conn, (string)$restaurant_id);
+    foreach ($hiddenMap as $hKey => $hiddenAt) {
+        if (!isset($customerMap[$hKey])) continue;
+        $last = $customerMap[$hKey]['last_visit_date'] ?? null;
+        // last_visit_date is a date, hidden_at a datetime: compare on the day, so an order placed
+        // later the same day still counts as coming back
+        if ($last === null || substr((string)$last, 0, 10) <= substr((string)$hiddenAt, 0, 10)) {
+            unset($customerMap[$hKey]);
+        }
+    }
+
     // Convert back to array and sort
     $allCustomers = array_values($customerMap);
     usort($allCustomers, function($a, $b) {
