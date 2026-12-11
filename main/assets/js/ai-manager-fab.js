@@ -183,13 +183,23 @@
     var up = liftClear();
     if (!onAControl(boxes)) return;
 
-    // both corners have something under them. Step up a little — on a page of cards there is usually
-    // a gap between two rows — but only so far: past that it stops looking like a corner button.
-    for (var i = 0; i < 3; i++) {
+    // Both corners have something under them. On a wide screen, step up a little — on a page of
+    // cards there is usually a gap between two rows — but only so far: past that it stops looking
+    // like a corner button.
+    //
+    // On a phone there is no such gap. Every row runs the full width, so the walk never finds a
+    // clear spot and just carries the button up the middle of the screen — on a 760px-tall phone
+    // it ended up 338px off the bottom, sitting over a customer's Delete, which is both in the way
+    // and plainly odd-looking. A floating button belongs in its corner; one that overlaps a list it
+    // scrolls past is ordinary and expected, one parked halfway up is not. So on a narrow screen,
+    // skip the search and go straight to the compact icon in the corner below.
+    var roomToHunt = window.innerWidth >= 700;
+    for (var i = 0; roomToHunt && i < 3; i++) {
       up += 58;
       fab.style.setProperty('--rg-aim-lift', up + 'px');
       if (!lift() && !onAControl(boxes)) return;
     }
+    if (!roomToHunt) fab.style.setProperty('--rg-aim-lift', '0px');
 
     // Nowhere on this page is clear. Back to the corner it belongs in, as the round icon alone: a
     // third of the width has a third of the chance of sitting on something, and the words are the
