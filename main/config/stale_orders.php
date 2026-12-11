@@ -52,18 +52,32 @@
 
 require_once __DIR__ . '/order_state_machine.php';
 
+if (!defined('STALE_ORDER_MINUTES')) {
+    /**
+     * How long an unanswered order waits before it is cancelled, for a restaurant that has not
+     * picked its own. Each restaurant can override it in Settings (users.auto_close_minutes),
+     * and 0 there turns the whole thing off for them.
+     *
+     * Short is deliberate but it cuts both ways: half an hour is right for a quiet shop whose
+     * tablet is simply off, and wrong for a busy kitchen mid-rush that was about to accept. That
+     * is why it is a setting the owner can see and change, not a number buried in here.
+     */
+    define('STALE_ORDER_MINUTES', 30);
+}
 if (!defined('STALE_ORDER_HOURS')) {
-    /** How long an unanswered order waits before it is cancelled. */
+    /** Kept for callers that still think in hours. */
     define('STALE_ORDER_HOURS', 24);
 }
-if (!defined('STALE_HELD_ORDER_HOURS')) {
+if (!defined('STALE_HELD_ORDER_MINUTES')) {
     /**
      * A POS "Hold" is a parked bill — a waiter deliberately saved that cart to
      * come back to it (pos_operations.php, notes = 'Order on hold'). Nobody
-     * forgot it, so it gets a week rather than a day: a tab left open
-     * overnight must never disappear from the held list mid-shift.
+     * forgot it, so it gets a week regardless of what the restaurant set for
+     * unanswered orders: a tab left open overnight must never disappear from
+     * the held list mid-shift, and half an hour would eat it before the
+     * waiter got back to the table.
      */
-    define('STALE_HELD_ORDER_HOURS', 168);
+    define('STALE_HELD_ORDER_MINUTES', 168 * 60);
 }
 if (!defined('STALE_ORDER_NOTIFY_HOURS')) {
     /** Still worth telling the customer about, up to this age. Beyond it, cancel quietly. */
@@ -74,6 +88,30 @@ if (!defined('STALE_ORDER_RUN_LIMIT')) {
     define('STALE_ORDER_RUN_LIMIT', 200);
 }
 
+if (!function_exists('staleOrderEnsureColumn')) {
+    /**
+     * users.auto_close_minutes — how long this restaurant lets an unanswered order wait.
+     * NULL means "use the default"; 0 means this restaurant has switched auto-closing off.
+     * Lazy ALTER, the same pattern the rest of this codebase uses for new columns.
+     */
+    function staleOrderEnsureColumn(PDO $conn): bool
+    {
+        static $done = null;
+        if ($done !== null) return $done;
+        try {
+            if ($conn->query("SHOW COLUMNS FROM users LIKE 'auto_close_minutes'")->rowCount() === 0) {
+                // DDL commits an open transaction on MySQL, so never do this inside one
+                if ($conn->inTransaction()) return false;
+                $conn->exec("ALTER TABLE users ADD COLUMN auto_close_minutes INT NULL DEFAULT NULL");
+            }
+            return $done = true;
+        } catch (PDOException $e) {
+            error_log('staleOrderEnsureColumn: ' . $e->getMessage());
+            return $done = false;
+        }
+    }
+}
+
 if (!function_exists('staleOrderWhereSql')) {
     /**
      * The one definition of "an unanswered order that is now too old", shared by
@@ -82,12 +120,25 @@ if (!function_exists('staleOrderWhereSql')) {
      * The clock runs from the later of created_at and scheduled_at: an
      * order-ahead that was activated at its scheduled time and then ignored is
      * late from that time, not from when the customer placed it. A parked POS
-     * bill waits STALE_HELD_ORDER_HOURS instead — see that constant.
+     * bill waits STALE_HELD_ORDER_MINUTES instead — see that constant.
      *
-     * @return array{0: string, 1: array} SQL fragment (no WHERE keyword) and its params
+     * Each restaurant's own window comes from users.auto_close_minutes, so one busy kitchen can
+     * give itself two hours while a dark kitchen clears in ten minutes. 0 there means that
+     * restaurant has switched auto-closing off and none of its orders are ever picked up here.
+     * $overrideMinutes ignores all of that and applies one window to everybody — only the
+     * command line passes it, for a hand-run.
+     *
+     * @return array{0: string, 1: array} SQL fragment (no WHERE keyword) and its params.
+     *                                    The caller must join `users u` on o.restaurant_id.
      */
-    function staleOrderWhereSql(int $hours, ?string $restaurantId = null): array
+    function staleOrderWhereSql(?int $overrideMinutes = null, ?string $restaurantId = null): array
     {
+        // one window for everybody, or each restaurant's own with the default behind it
+        $window = $overrideMinutes !== null
+            ? '?'
+            : 'COALESCE(u.auto_close_minutes, ?)';
+        $windowParam = $overrideMinutes !== null ? max(1, $overrideMinutes) : STALE_ORDER_MINUTES;
+
         $sql = "o.order_status = 'Pending'
             AND o.deleted_at IS NULL
             AND o.payment_status = 'Pending'
@@ -95,9 +146,10 @@ if (!function_exists('staleOrderWhereSql')) {
             AND o.subscription_id IS NULL
             AND COALESCE(o.source, '') <> 'subscription'
             AND COALESCE(o.notes, '') NOT LIKE '%[POS open bill]%'
+            AND $window > 0
             AND GREATEST(o.created_at, COALESCE(o.scheduled_at, o.created_at))
-                < DATE_SUB(NOW(), INTERVAL IF(o.notes = 'Order on hold', ?, ?) HOUR)";
-        $params = [max($hours, STALE_HELD_ORDER_HOURS), $hours];
+                < DATE_SUB(NOW(), INTERVAL IF(o.notes = 'Order on hold', ?, $window) MINUTE)";
+        $params = [$windowParam, STALE_HELD_ORDER_MINUTES, $windowParam];
         if ($restaurantId !== null && $restaurantId !== '') {
             $sql .= ' AND o.restaurant_id = ?';
             $params[] = $restaurantId;
@@ -110,13 +162,17 @@ if (!function_exists('staleOrderCandidates')) {
     /**
      * The orders that would be cancelled, oldest first. Read-only.
      */
-    function staleOrderCandidates(PDO $conn, int $hours, ?string $restaurantId = null, int $limit = STALE_ORDER_RUN_LIMIT): array
+    function staleOrderCandidates(PDO $conn, ?int $overrideMinutes = null, ?string $restaurantId = null, int $limit = STALE_ORDER_RUN_LIMIT): array
     {
-        [$where, $params] = staleOrderWhereSql($hours, $restaurantId);
+        staleOrderEnsureColumn($conn);
+        [$where, $params] = staleOrderWhereSql($overrideMinutes, $restaurantId);
+        // the join is what gives each restaurant its own window; INNER, so an order whose
+        // restaurant row has gone is left alone rather than closed on a guess
         $sql = "SELECT o.id, o.order_number, o.restaurant_id, o.order_type, o.source, o.total,
                        o.customer_name, o.customer_phone, o.created_at,
-                       TIMESTAMPDIFF(HOUR, GREATEST(o.created_at, COALESCE(o.scheduled_at, o.created_at)), NOW()) AS waited_hours
+                       TIMESTAMPDIFF(MINUTE, GREATEST(o.created_at, COALESCE(o.scheduled_at, o.created_at)), NOW()) AS waited_minutes
                 FROM orders o
+                JOIN users u ON u.restaurant_id = o.restaurant_id
                 WHERE $where
                 ORDER BY o.created_at ASC
                 LIMIT " . max(1, min(5000, $limit));
@@ -148,7 +204,11 @@ if (!function_exists('staleOrdersAutoCloseIfDue')) {
         // Opens a transaction per order, so it must not start inside someone else's.
         if ($conn->inTransaction()) return null;
 
-        $everyMinutes = max(1, (int)($opts['every_minutes'] ?? 55));
+        // Checked often enough that the window the owner set is roughly the window they get. With
+        // an hourly check a thirty-minute rule really meant "somewhere between thirty and ninety
+        // minutes", which is not what the setting says. owner_brief runs every fifteen minutes, so
+        // ten here means it runs every time that does.
+        $everyMinutes = max(1, (int)($opts['every_minutes'] ?? 10));
         $key = 'stale_orders_closed_at';
         $now = date('Y-m-d H:i:s');
         $due = date('Y-m-d H:i:s', time() - $everyMinutes * 60);
@@ -187,12 +247,12 @@ if (!function_exists('staleOrdersAutoClose')) {
      * with an owner finally accepting it, a lock timeout) is logged and skipped,
      * and the rest still go through.
      *
-     * @param array $opts hours, restaurant_id, limit, dry_run (bool), notify_hours
+     * @param array $opts minutes (override, all restaurants), restaurant_id, limit, dry_run, notify_hours
      * @return array{closed: int, skipped: int, notified: int, candidates: int, dry_run: bool, orders: array}
      */
     function staleOrdersAutoClose(PDO $conn, array $opts = []): array
     {
-        $hours       = max(1, (int)($opts['hours'] ?? STALE_ORDER_HOURS));
+        $override    = isset($opts['minutes']) && $opts['minutes'] !== null ? max(1, (int)$opts['minutes']) : null;
         $notifyHours = max(0, (int)($opts['notify_hours'] ?? STALE_ORDER_NOTIFY_HOURS));
         $limit       = max(1, (int)($opts['limit'] ?? STALE_ORDER_RUN_LIMIT));
         $dryRun      = !empty($opts['dry_run']);
@@ -201,7 +261,7 @@ if (!function_exists('staleOrdersAutoClose')) {
         $out = ['closed' => 0, 'skipped' => 0, 'notified' => 0, 'candidates' => 0, 'dry_run' => $dryRun, 'orders' => []];
 
         try {
-            $candidates = staleOrderCandidates($conn, $hours, $restaurantId, $limit);
+            $candidates = staleOrderCandidates($conn, $override, $restaurantId, $limit);
         } catch (PDOException $e) {
             // An older database without the schedule / subscription columns: nothing to do rather than a crash.
             error_log('staleOrdersAutoClose: lookup failed: ' . $e->getMessage());
@@ -209,15 +269,16 @@ if (!function_exists('staleOrdersAutoClose')) {
         }
         $out['candidates'] = count($candidates);
 
-        // The reason code the tracking page turns into words (config/order_reasons.php).
-        $note = '[Cancelled (expired): No response from the restaurant within ' . $hours . ' hours]';
-
         $wasQuiet = rgOrderNotifyQuiet();
         foreach ($candidates as $row) {
             $orderId = (int)$row['id'];
-            $waited  = (int)$row['waited_hours'];
+            $waited  = (int)$row['waited_minutes'];
             // Loud only while the message still means something to the customer.
-            $notify  = $waited <= $notifyHours;
+            $notify  = $waited <= $notifyHours * 60;
+            // Said in the customer's own terms: "within 35 minutes" reads as a real promise
+            // the restaurant missed, where "within 0 hours" reads as a bug.
+            $note = '[Cancelled (expired): No response from the restaurant within '
+                . ($waited < 120 ? $waited . ' minutes' : round($waited / 60) . ' hours') . ']';
 
             if ($dryRun) {
                 $out['orders'][] = $row + ['action' => 'would cancel', 'notify' => $notify];
@@ -254,8 +315,8 @@ if (!function_exists('staleOrdersAutoClose')) {
                             (string)$row['restaurant_id'],
                             'order.auto_cancel',
                             'Auto-cancelled order ' . ($row['order_number'] ?: '#' . $orderId)
-                                . ' — not answered for ' . $waited . ' hours',
-                            ['waited_hours' => $waited, 'total' => $row['total'], 'customer_told' => $notify],
+                                . ' — not answered for ' . ($waited < 120 ? $waited . ' minutes' : round($waited / 60) . ' hours'),
+                            ['waited_minutes' => $waited, 'total' => $row['total'], 'customer_told' => $notify],
                             'order',
                             $orderId,
                             ['name' => 'RestroGrow', 'role' => 'system', 'staff_id' => null]

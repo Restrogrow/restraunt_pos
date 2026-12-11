@@ -222,6 +222,19 @@ try {
             } catch (Throwable $e) {
                 error_log('dashboard auto_accept_table_orders: ' . $e->getMessage());
             }
+            // Settings > Ordering: how long an unanswered order waits before it cancels itself
+            // (config/stale_orders.php). NULL means "use the default", 0 means switched off.
+            $auto_close_minutes = null;
+            try {
+                require_once __DIR__ . '/../config/stale_orders.php';
+                staleOrderEnsureColumn($conn);
+                $acStmt = $conn->prepare("SELECT auto_close_minutes FROM users WHERE id = ? LIMIT 1");
+                $acStmt->execute([$userRow['id']]);
+                $acVal = $acStmt->fetchColumn();
+                $auto_close_minutes = ($acVal === null || $acVal === false) ? null : (int)$acVal;
+            } catch (Throwable $e) {
+                error_log('dashboard auto_close_minutes: ' . $e->getMessage());
+            }
             $payment_gateway_provider = 'phonepe';
             $razorpay_key_id = $razorpay_key_secret = $razorpay_webhook_secret = $razorpay_webhook_id = '';
             $razorpay_environment = 'TEST';
@@ -5574,6 +5587,51 @@ function toggleGatewayProvider() {
                 <span><b>Accept table orders automatically</b><small>A guest who scanned the QR at a table is already sitting in your restaurant, so there is nothing to decide. With this on, their order goes straight to the kitchen — no Accept or Reject step, and no new-order popup. Delivery and takeaway orders are not affected: those still wait for you to accept them.</small></span>
                 <span class="st-switch"><input type="checkbox" id="autoAcceptTableOrdersToggle"<?php echo !empty($auto_accept_table_orders) ? ' checked' : ''; ?>><i></i></span>
               </label>
+            </div>
+            <div class="st-card" data-st-form="restaurant">
+              <div class="st-field st-narrow">
+                <label for="autoCloseMinutes">Cancel an order nobody answers after</label>
+                <?php
+                  // Rendered selected here rather than filled in by get_session.php: that endpoint
+                  // falls back to a much smaller SELECT the moment any column in its list is missing,
+                  // and a setting that silently reads back as the default is worse than no setting.
+                  // This is the same way the Accept-table-orders toggle gets its state.
+                  //
+                  // Read again here if the block at the top of this file did not get to run. It sits
+                  // behind the one big SELECT that carries the whole dashboard, and that SELECT drops
+                  // out whole on any column the database has not got yet — which is exactly how this
+                  // setting came back reading "default" with 120 sitting in the table.
+                  if (!isset($auto_close_minutes)) {
+                      $auto_close_minutes = null;
+                      try {
+                          require_once __DIR__ . '/../config/stale_orders.php';
+                          staleOrderEnsureColumn($conn);
+                          $acS = $conn->prepare('SELECT auto_close_minutes FROM users WHERE restaurant_id = ? LIMIT 1');
+                          $acS->execute([$restaurant_id]);
+                          $acR = $acS->fetchColumn();
+                          $auto_close_minutes = ($acR === null || $acR === false) ? null : (int)$acR;
+                      } catch (Throwable $e) {
+                          error_log('dashboard auto_close_minutes (late read): ' . $e->getMessage());
+                      }
+                  }
+                  $acChoices = ['' => 'Use the default (30 minutes)', 15 => '15 minutes', 30 => '30 minutes',
+                    45 => '45 minutes', 60 => '1 hour', 120 => '2 hours', 240 => '4 hours',
+                    720 => '12 hours', 1440 => '1 day', 0 => 'Never — leave them for me'];
+                  // a value saved before these choices existed: show it rather than snapping back
+                  if ($auto_close_minutes !== null && !isset($acChoices[$auto_close_minutes])) {
+                      $acChoices[$auto_close_minutes] = $auto_close_minutes < 60
+                          ? $auto_close_minutes . ' minutes'
+                          : round($auto_close_minutes / 60, 1) . ' hours';
+                  }
+                  $acCurrent = $auto_close_minutes === null ? '' : (string)$auto_close_minutes;
+                ?>
+                <select id="autoCloseMinutes" class="form-control">
+                  <?php foreach ($acChoices as $acVal => $acLabel): ?>
+                    <option value="<?php echo htmlspecialchars((string)$acVal); ?>"<?php echo ((string)$acVal === $acCurrent) ? ' selected' : ''; ?>><?php echo htmlspecialchars($acLabel); ?></option>
+                  <?php endforeach; ?>
+                </select>
+                <p class="st-help">An online order you never Accept or Reject sits there for ever, and the customer's tracking page keeps telling them you are about to confirm it. After this long it cancels itself and the customer is told, so they can order elsewhere instead of waiting on you. Only orders still waiting for your answer: anything you have accepted, anything already paid for, a parked POS bill and a running table tab are all left alone. Keep it generous if your kitchen gets busy — an order cancelled out from under you is worse than one answered late.</p>
+              </div>
             </div>
             <div class="st-card">
               <label class="st-toggle">

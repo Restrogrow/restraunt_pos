@@ -7,15 +7,22 @@
  * Hourly is plenty; nothing breaks if it runs more often, since an order is
  * only ever cancelled once and the query is normally empty.
  *
+ * Normally there is nothing to schedule: cron/owner_brief.php already calls this work every time
+ * it runs. This file is for looking before you leap, and for a one-off over a backlog.
+ *
  * CLI:  /opt/alt/php82/usr/bin/php /path/to/main/cron/auto_close_stale_orders.php
  *       … --dry-run            list what would be cancelled, change nothing
- *       … --hours=48           wait longer than the default 24
+ *       … --minutes=120        one window for every restaurant, ignoring what each has set
+ *       … --hours=2            the same thing in hours
  *       … --limit=50           at most this many in one run
  *       … --rid=RES059         one restaurant only
  *       … --quiet-all          cancel without telling any customer (for a first
  *                              run over an old backlog)
  * URL:  https://restrogrow.com/main/cron/auto_close_stale_orders.php?key=YOUR_SECRET
- *       (&dry_run=1&hours=48&limit=50&rid=…)
+ *       (&dry_run=1&minutes=120&limit=50&rid=…)
+ *
+ * With no --minutes/--hours each restaurant's own setting applies (users.auto_close_minutes,
+ * Settings › Orders), falling back to STALE_ORDER_MINUTES. A restaurant set to 0 is skipped.
  */
 
 $isCli = (php_sapi_name() === 'cli');
@@ -66,7 +73,10 @@ $argFlag = function (string $name) use ($isCli) {
 try {
     $conn = getConnection();
 
-    $hours  = max(1, (int)($argVal('hours') ?? STALE_ORDER_HOURS));
+    // --minutes wins; --hours is the same thing said differently; neither means "each
+    // restaurant's own setting"
+    $minutes = $argVal('minutes') !== null ? max(1, (int)$argVal('minutes'))
+             : ($argVal('hours') !== null ? max(1, (int)round((float)$argVal('hours') * 60)) : null);
     $limit  = max(1, (int)($argVal('limit') ?? STALE_ORDER_RUN_LIMIT));
     $dryRun = $argFlag('dry-run');
     $rid    = $argVal('rid');
@@ -74,7 +84,7 @@ try {
     $notifyHours = $argFlag('quiet-all') ? 0 : STALE_ORDER_NOTIFY_HOURS;
 
     $r = staleOrdersAutoClose($conn, [
-        'hours'         => $hours,
+        'minutes'       => $minutes,
         'limit'         => $limit,
         'dry_run'       => $dryRun,
         'restaurant_id' => $rid ?: null,
@@ -82,7 +92,9 @@ try {
     ]);
 
     echo ($dryRun ? "DRY RUN — nothing was changed\n" : "")
-       . 'Unanswered for over ' . $hours . "h: " . $r['candidates'] . " order(s) found"
+       . 'Unanswered past ' . ($minutes !== null ? $minutes . ' minutes (forced for every restaurant)'
+                                                : "each restaurant's own window")
+       . ': ' . $r['candidates'] . " order(s) found"
        . ($r['candidates'] >= $limit ? ' (capped at the ' . $limit . ' oldest; run again for the rest)' : '')
        . "\n"
        . ($dryRun ? 'Would cancel: ' : 'Cancelled: ') . $r['closed']
@@ -92,9 +104,10 @@ try {
 
     if ($dryRun || $isCli) {
         foreach ($r['orders'] as $o) {
-            printf("  %-9s %-14s %-11s %-9s %-8s waited %4sh  %s%s\n",
+            printf("  %-9s %-14s %-11s %-9s %-8s waited %6s  %s%s\n",
                 $o['action'], (string)$o['order_number'], (string)$o['restaurant_id'],
-                (string)$o['order_type'], (string)$o['total'], (string)$o['waited_hours'],
+                (string)$o['order_type'], (string)$o['total'],
+                (int)$o['waited_minutes'] < 120 ? $o['waited_minutes'] . 'm' : round($o['waited_minutes'] / 60) . 'h',
                 empty($o['notify']) ? 'quiet' : 'customer told',
                 isset($o['why']) && $o['why'] !== '' ? ' — ' . $o['why'] : '');
         }

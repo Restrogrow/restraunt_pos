@@ -1297,6 +1297,20 @@ function handleUpdateRestaurantSettings() {
             } catch (Throwable $e) { error_log('save auto_accept_table_orders: ' . $e->getMessage()); }
         }
 
+        // How long an unanswered order waits before it cancels itself (config/stale_orders.php).
+        // Empty string means "use the default" and is stored as NULL; 0 means this restaurant has
+        // switched it off. Own guarded statement, same reason as the one above.
+        if ($result && isset($_POST['auto_close_minutes'])) {
+            try {
+                require_once __DIR__ . '/../config/stale_orders.php';
+                staleOrderEnsureColumn($pdo);
+                $acRaw = trim((string)$_POST['auto_close_minutes']);
+                // a day and a half is as long as this is worth waiting; past that it is "Never"
+                $acVal = $acRaw === '' ? null : max(0, min(2160, (int)$acRaw));
+                $pdo->prepare('UPDATE users SET auto_close_minutes = ? WHERE id = ?')->execute([$acVal, $userId]);
+            } catch (Throwable $e) { error_log('save auto_close_minutes: ' . $e->getMessage()); }
+        }
+
         // Delivery priced on the size of the order. Kept out of the big UPDATE above on purpose: that
         // statement falls back, on an unknown column, to one that saves only the restaurant name — so
         // adding a column there would quietly throw away every other setting on a server that has not
