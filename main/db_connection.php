@@ -186,14 +186,18 @@ function dbDownFile(): string {
 }
 /** True when a connection failed in the last few seconds, so this one should not sleep through it. */
 function dbRecentlyDown(): bool {
+    // is_file() first: the file is normally absent, and filemtime() on a missing path raises a
+    // warning that this app's error handler writes to the log and the database on every single
+    // request — the @ does not stop it, because PHP 8 leaves error_reporting partly set inside it.
     $f = dbDownFile();
+    if (!is_file($f)) return false;
     $t = @filemtime($f);
     if (!$t) return false;
     if (time() - $t > DB_DOWN_WINDOW) { @unlink($f); return false; }
     return true;
 }
 function dbMarkDown(): void { @touch(dbDownFile()); }
-function dbMarkUp(): void { $f = dbDownFile(); if (@filemtime($f)) @unlink($f); }
+function dbMarkUp(): void { $f = dbDownFile(); if (is_file($f)) @unlink($f); }
 
 // Connection statistics (for monitoring)
 if (!isset($GLOBALS['db_connection_stats'])) {
