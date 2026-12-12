@@ -44,7 +44,7 @@
       : st === 'Preparing' ? '<button type="button" class="kt-main go" onclick="updateKOTStatus(' + id + ', \'Ready\')">' + ic('check_circle') + 'Mark as ready</button>'
       : st === 'Ready' ? '<button type="button" class="kt-main done" onclick="completeKOT(' + id + ')">' + ic('done_all') + 'Complete order</button>'
       : '<span class="kt-main flat">' + ic(S[2]) + esc(S[0]) + '</span>';
-    return '<div class="kot-order-card kt kt-' + S[1] + (bar ? ' kt-bar' : '') + '" data-status="' + esc(st) + '">' +
+    return '<div class="kot-order-card kt kt-' + S[1] + (bar ? ' kt-bar' : '') + '" data-status="' + esc(st) + '" data-kot-id="' + id + '">' +
       '<div class="kt-top"><span class="kt-n">' + n + '</span><div class="kt-id"><small>' + (bar ? ic('local_bar') + 'BOT · Bar' : 'KOT') + '</small><b>#' + esc(k.kot_number || k.id) + '</b></div>' +
       '<span class="kt-age ' + ageClass(t, st) + '" data-t="' + (t ? t.getTime() : '') + '" data-st="' + esc(st) + '" title="' + (t ? esc(t.toLocaleString()) : '') + '">' + ic('timer') + '<span>' + age(t) + '</span></span></div>' +
       '<div class="kt-meta"><span class="kt-st">' + esc(S[0]) + '</span><span class="kt-chip">' + ic(k.table_number ? 'table_restaurant' : 'shopping_bag') + table + '</span><span class="kt-chip pay">' + ic(pay(k) === 'Cash' ? 'payments' : 'qr_code_2') + esc(pay(k)) + '</span></div>' +
