@@ -5,28 +5,35 @@
  * one device it is paired with, so that phone cannot reach the printer in the kitchen — and nobody
  * wants to walk to the kitchen to press Print.
  *
- * The kitchen already has this screen open and it already asks the server for new tickets every few
- * seconds. So the kitchen device prints them itself: switch this on once on the device the kitchen
- * printer is attached to, and from then on every new ticket comes out on paper on its own, no matter
- * which phone or counter it was sent from.
+ * The kitchen already has a ticket screen open and it already asks the server for new tickets every
+ * few seconds. So the kitchen device prints them itself: switch this on once on the device the
+ * kitchen printer is attached to, and from then on every new ticket comes out on paper on its own,
+ * no matter which phone or counter it was sent from.
  *
  * Per device, like the printer connection itself (localStorage) — the counter and the bar each
  * decide for themselves, and the same login on another device is unaffected.
  *
+ * Two screens show tickets and both can do this: the owner dashboard's KOT page and the Kitchen /
+ * Bar display a chef logs into. They share the switch and the printed-ticket ledger below, keyed
+ * only by restaurant, so a device with both screens open prints each ticket once and not twice.
+ * Each screen plugs its own way of printing into attach() — see kds-print.js for the chef's.
+ *
  * What it will not do:
- *  - print without a printer connected. With no direct printer set up, printKOT() would open a
+ *  - print without a printer connected. With no direct printer set up printing falls back to a
  *    preview dialog, and a dialog popping open by itself every few seconds is worse than no
  *    feature. The toggle says so and stays off.
  *  - print the backlog. Switching it on marks everything already on screen as done, so turning it
  *    on at 8pm does not spit out the whole evening.
  *  - print the same ticket twice, on this device or after a refresh (the printed ids are kept).
- *  - print the bar's tickets on the kitchen printer: this screen is already filtered to one
+ *  - print the bar's tickets on the kitchen printer: both screens are already filtered to one
  *    station, so each device only ever sees its own.
  */
 (function () {
   'use strict';
 
-  var RID = (window.restaurant_id || ((document.getElementById('restaurantId') || {}).textContent || '')).toString().trim() || 'x';
+  var RID = (window.restaurant_id
+    || (window.STAFF && window.STAFF.restaurantId)
+    || ((document.getElementById('restaurantId') || {}).textContent || '')).toString().trim() || 'x';
   var K_ON   = 'rgKotAutoPrint:' + RID;
   var K_DONE = 'rgKotAutoPrinted:' + RID;
   var MAX_REMEMBERED = 300;     // plenty for a day; keeps localStorage small
@@ -47,131 +54,156 @@
   }
   function isDone(id) { return doneIds().indexOf(String(id)) !== -1; }
 
-  /** A printer this device can print to without a dialog (assets/js/direct-printer.js). */
-  function havePrinter() {
-    try {
-      var s = window.getPrinterSettings ? window.getPrinterSettings() : null;
-      return !!(s && window.isDirectPrintMode && window.isDirectPrintMode(s.mode));
-    } catch (e) { return false; }
-  }
+  /**
+   * One screen's wiring. cfg:
+   *   havePrinter()        true when this device can print with no dialog
+   *   print(ticket, done)  send one ticket to the printer; call done() when it is out of the way
+   *   say(msg, kind)       tell the user
+   *   onScreenIds()        ids of the tickets drawn right now (marked handled when switching on)
+   */
+  function attach(cfg) {
+    var queue = [], busy = false, seenFirst = false;
 
-  function say(msg, kind) {
-    if (window.showNotification) window.showNotification(msg, kind || 'info');
-    else if (window.SX && SX.notify) SX.notify(msg, kind || 'info');
-  }
-
-  // ── printing, one at a time ──────────────────────────────────────────────────
-  // printKOT() fetches, builds and sends; firing several at once would interleave the bytes going
-  // to one printer. So they queue.
-  var queue = [], busy = false;
-
-  function pump() {
-    if (busy || !queue.length) return;
-    busy = true;
-    var id = queue.shift();
-    var done = function () { busy = false; setTimeout(pump, 400); };
-    try {
-      // auto: true — print straight to the printer, never open the preview dialog
-      var p = window.printKOT(id, done, { auto: true });
-      if (p && typeof p.catch === 'function') p.catch(function (e) { console.warn('auto-print', e); done(); });
-    } catch (e) {
-      console.warn('auto-print', e);
-      done();
+    // printing one at a time: firing several at once would interleave the bytes going to one printer
+    function pump() {
+      if (busy || !queue.length) return;
+      busy = true;
+      var t = queue.shift();
+      var done = function () { busy = false; setTimeout(pump, 400); };
+      try {
+        var p = cfg.print(t, done);
+        if (p && typeof p.catch === 'function') p.catch(function (e) { console.warn('auto-print', e); done(); });
+      } catch (e) {
+        console.warn('auto-print', e);
+        done();
+      }
     }
-  }
 
-  function queueTicket(id) {
-    if (isDone(id) || queue.indexOf(id) !== -1) return;
-    markDone([id]);          // marked before printing: a failed print must not loop for ever
-    queue.push(id);
-    pump();
-  }
-
-  // ── watching the board ───────────────────────────────────────────────────────
-  // rgKotRender(kots) is handed the whole list every time the board draws, which includes every
-  // poll — so this sees a new ticket within a few seconds of it being sent.
-  var seenFirstRender = false;
-
-  function onTickets(kots) {
-    if (!Array.isArray(kots)) return;
-    if (!isOn()) { seenFirstRender = true; return; }
-
-    if (!seenFirstRender) {
-      // the first look after a page load: whatever is already there has been dealt with by
-      // someone, or printed before. Only what arrives from now on is new.
-      markDone(kots.map(function (k) { return k.id; }));
-      seenFirstRender = true;
-      return;
+    function queueTicket(t) {
+      if (isDone(t.id)) return;
+      for (var i = 0; i < queue.length; i++) if (String(queue[i].id) === String(t.id)) return;
+      markDone([t.id]);        // marked before printing: a failed print must not loop for ever
+      queue.push(t);
+      pump();
     }
-    if (!havePrinter()) return;
 
-    kots.forEach(function (k) {
-      var status = k.kot_status || k.status || 'Pending';
-      if (status !== 'Pending') return;       // only a ticket nobody has started on
-      queueTicket(k.id);
-    });
-  }
+    /** Every ticket the screen is showing, handed over on every poll. */
+    function offer(tickets) {
+      if (!Array.isArray(tickets)) return;
+      if (!isOn()) { seenFirst = true; return; }
 
-  // wrap the renderer rather than replacing it, so kot-studio.js keeps drawing the board as before
-  var render0 = window.rgKotRender;
-  Object.defineProperty(window, 'rgKotRender', {
-    configurable: true,
-    get: function () {
-      return function (kots) {
-        try { onTickets(kots); } catch (e) { console.warn('auto-print watcher', e); }
-        return render0 && render0.apply(this, arguments);
-      };
-    },
-    set: function (f) { render0 = f; }
-  });
-
-  // ── the switch ───────────────────────────────────────────────────────────────
-  function paint(wrap) {
-    var on = isOn(), ready = havePrinter();
-    wrap.querySelector('input').checked = on;
-    var note = wrap.querySelector('.kap-note');
-    note.textContent = !ready
-      ? 'Connect this device’s printer first — Settings › Printer.'
-      : (on ? 'On. New tickets print here on their own.' : 'Off. Tickets print only when someone taps Print.');
-    wrap.classList.toggle('kap-warn', on && !ready);
-  }
-
-  function mount() {
-    var page = document.getElementById('kotPage');
-    if (!page || page.querySelector('.kap')) return;
-    // sit next to the Refresh button, where the screen's own controls are
-    var host = page.querySelector('[class*="kt-tools"], .page-header, .st-wrap') || page;
-
-    var wrap = document.createElement('label');
-    wrap.className = 'kap';
-    wrap.innerHTML = '<span class="kap-sw"><input type="checkbox"><i></i></span>' +
-      '<span class="kap-txt"><b>Print new tickets on this device</b><small class="kap-note"></small></span>';
-    host.insertBefore(wrap, host.firstChild);
-
-    wrap.querySelector('input').addEventListener('change', function (e) {
-      if (e.target.checked && !havePrinter()) {
-        e.target.checked = false;
-        say('Connect a printer to this device first — Settings › Printer.', 'error');
+      if (!seenFirst) {
+        // the first look after a page load: whatever is already there has been dealt with by
+        // someone, or printed before. Only what arrives from now on is new.
+        markDone(tickets.map(function (k) { return k.id; }));
+        seenFirst = true;
         return;
       }
-      set(K_ON, e.target.checked ? '1' : '0');
-      if (e.target.checked) {
-        // everything on the board right now counts as already handled
-        var cards = [].slice.call(document.querySelectorAll('#kotPage [data-kot-id]'));
-        markDone(cards.map(function (c) { return c.getAttribute('data-kot-id'); }));
-        say('Kitchen tickets will now print here on their own.', 'success');
-      } else {
-        say('Automatic printing is off on this device.', 'info');
-      }
+      if (!cfg.havePrinter()) return;
+
+      tickets.forEach(function (k) {
+        var status = k.kot_status || k.status || 'Pending';
+        if (String(status).toLowerCase() !== 'pending') return;   // only a ticket nobody has started
+        queueTicket(k);
+      });
+    }
+
+    // ── the switch ─────────────────────────────────────────────────────────────
+    function paint(wrap) {
+      var on = isOn(), ready = cfg.havePrinter();
+      wrap.querySelector('input').checked = on;
+      var note = wrap.querySelector('.kap-note');
+      note.textContent = !ready
+        ? (cfg.connectHint || 'Connect this device’s printer first — Settings › Printer.')
+        : (on ? 'On. New tickets print here on their own.' : 'Off. Tickets print only when someone taps Print.');
+      wrap.classList.toggle('kap-warn', on && !ready);
+    }
+
+    /** Builds the toggle inside host. Returns it, or null when one is already there. */
+    function mount(host) {
+      if (!host || host.querySelector('.kap')) return null;
+
+      var wrap = document.createElement('label');
+      wrap.className = 'kap';
+      wrap.innerHTML = '<span class="kap-sw"><input type="checkbox"><i></i></span>' +
+        '<span class="kap-txt"><b>Print new tickets on this device</b><small class="kap-note"></small></span>';
+      host.insertBefore(wrap, host.firstChild);
+
+      wrap.querySelector('input').addEventListener('change', function (e) {
+        if (e.target.checked && !cfg.havePrinter()) {
+          e.target.checked = false;
+          cfg.say(cfg.connectHint || 'Connect a printer to this device first — Settings › Printer.', 'error');
+          paint(wrap);   // the line under it must say why, not keep the text from before
+          return;
+        }
+        set(K_ON, e.target.checked ? '1' : '0');
+        if (e.target.checked) {
+          // everything on the board right now counts as already handled
+          markDone(cfg.onScreenIds ? cfg.onScreenIds() : []);
+          seenFirst = true;
+          cfg.say('Kitchen tickets will now print here on their own.', 'success');
+        } else {
+          cfg.say('Automatic printing is off on this device.', 'info');
+        }
+        paint(wrap);
+      });
       paint(wrap);
-    });
-    paint(wrap);
-    setInterval(function () { paint(wrap); }, 5000);   // the printer may be connected later
+      setInterval(function () { paint(wrap); }, 5000);   // the printer may be connected later
+      return wrap;
+    }
+
+    return { offer: offer, mount: mount, isOn: isOn };
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
-  else mount();
-  // the page is built after login on some screens; try again once things settle
-  setTimeout(mount, 1500);
-  setTimeout(mount, 4000);
+  window.rgAutoPrint = { attach: attach, isOn: isOn };
+
+  // ── the owner dashboard's KOT page ──────────────────────────────────────────
+  // Only that page has #kotPage; the chef's display wires itself up in kds-print.js.
+  (function ownerScreen() {
+    var ap = attach({
+      havePrinter: function () {
+        try {
+          var s = window.getPrinterSettings ? window.getPrinterSettings() : null;
+          return !!(s && window.isDirectPrintMode && window.isDirectPrintMode(s.mode));
+        } catch (e) { return false; }
+      },
+      // auto: true — print straight to the printer, never open the preview dialog
+      print: function (t, done) { return window.printKOT(t.id, done, { auto: true }); },
+      say: function (msg, kind) {
+        if (window.showNotification) window.showNotification(msg, kind || 'info');
+        else if (window.SX && window.SX.notify) window.SX.notify(msg, kind || 'info');
+      },
+      onScreenIds: function () {
+        return [].slice.call(document.querySelectorAll('#kotPage [data-kot-id]'))
+          .map(function (c) { return c.getAttribute('data-kot-id'); });
+      }
+    });
+
+    // rgKotRender(kots) is handed the whole list every time the board draws, which includes every
+    // poll — so this sees a new ticket within a few seconds of it being sent. Wrapped rather than
+    // replaced, so kot-studio.js keeps drawing the board as before.
+    var render0 = window.rgKotRender;
+    Object.defineProperty(window, 'rgKotRender', {
+      configurable: true,
+      get: function () {
+        return function (kots) {
+          try { ap.offer(kots); } catch (e) { console.warn('auto-print watcher', e); }
+          return render0 && render0.apply(this, arguments);
+        };
+      },
+      set: function (f) { render0 = f; }
+    });
+
+    function mount() {
+      var page = document.getElementById('kotPage');
+      if (!page) return;
+      // sit next to the Refresh button, where the screen's own controls are
+      ap.mount(page.querySelector('[class*="kt-tools"], .page-header, .st-wrap') || page);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
+    else mount();
+    // the page is built after login on some screens; try again once things settle
+    setTimeout(mount, 1500);
+    setTimeout(mount, 4000);
+  })();
 })();

@@ -122,6 +122,12 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
 
     <script src="../assets/js/staff-common.js?v=<?php echo $v('js/staff-common.js'); ?>"></script>
     <script src="../assets/js/staff-kds.js?v=<?php echo $v('js/staff-kds.js'); ?>"></script>
+    <?php /* printing on the kitchen's own screen: pair a printer, reprint a ticket, and print new
+             tickets automatically so nobody walks to the kitchen to press Print (kds-print.js) */ ?>
+    <script src="../assets/js/escpos.js?v=<?php echo $v('js/escpos.js'); ?>"></script>
+    <script src="../assets/js/direct-printer.js?v=<?php echo $v('js/direct-printer.js'); ?>"></script>
+    <script src="../assets/js/kot-autoprint.js?v=<?php echo $v('js/kot-autoprint.js'); ?>"></script>
+    <script src="../assets/js/kds-print.js?v=<?php echo $v('js/kds-print.js'); ?>"></script>
     <script>
         (function () {
             var kds = StaffKDS.create({

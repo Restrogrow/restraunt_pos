@@ -60,7 +60,13 @@
         (add ? '<span class="kds-add">+ ' + S.esc(add) + '</span>' : '') +
         (note ? '<span class="kds-note"><span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>' + S.esc(note) + '</span>' : '') + '</div></li>';
     }).join('');
-    var tnote = k.notes && !/^\s*\[KOT:/.test(k.notes) ? '<p class="kds-note kds-tnote"><span class="material-symbols-rounded" aria-hidden="true">info</span>' + S.esc(k.notes) + '</p>' : '';
+    // the notes field doubles as a place for machine tags ([KOT: …], [Add-ons: …], [POS open bill]).
+    // The kitchen wants the add-ons spelled out and the rest of the plumbing kept off the card.
+    var raw = String(k.notes || '');
+    var ordAdd = (raw.match(/\[Add-ons:\s*([^\]]+)\]/) || [])[1];
+    var free = raw.replace(/\[(?:KOT|BOT|Add-ons|POS open bill)[^\]]*\]/gi, '').trim();
+    var tnote = (ordAdd ? '<p class="kds-note kds-tnote"><span class="material-symbols-rounded" aria-hidden="true">add_circle</span>' + S.esc(ordAdd) + '</p>' : '') +
+      (free ? '<p class="kds-note kds-tnote"><span class="material-symbols-rounded" aria-hidden="true">info</span>' + S.esc(free) + '</p>' : '');
     return '<article class="kds-t' + (fresh ? ' fresh' : '') + (isBar(k) ? ' kds-bar' : '') + '" data-stage="' + st + '" data-id="' + (+k.id) + '" aria-label="' + label(k) + ' ' + S.esc(shortNo(k)) + ', ' + S.esc(title) + '">' +
       '<div class="kds-t-top"><div class="kds-tbl">' + tile + '</div>' +
         '<div class="kds-id"><small>' + (isBar(k) ? '<span class="material-symbols-rounded" aria-hidden="true">local_bar</span>' : '') + label(k) + ' #' + S.esc(shortNo(k)) + ' · ' + (k.items || []).length + ' item' + ((k.items || []).length === 1 ? '' : 's') + '</small><b>' + S.esc(title) + '</b>' + (sub ? '<span>' + S.esc(sub) + '</span>' : '') + '</div>' +
@@ -170,6 +176,9 @@
           all = res.kots || [];
           window.allKOTs = all;
           paint(list, fresh);
+          // the tickets this device is showing, station already filtered: assets/js/kds-print.js
+          // prints the new ones by itself when the kitchen has asked it to
+          if (window.rgKdsOnList) { try { window.rgKdsOnList(list); } catch (e) { console.warn(e); } }
           if (o.updated) o.updated.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
           if (fresh.length) {
             S.sound.play();
