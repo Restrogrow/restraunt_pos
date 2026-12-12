@@ -128,6 +128,12 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <script src="../assets/js/direct-printer.js?v=<?php echo $v('js/direct-printer.js'); ?>" defer></script>
     <script src="../assets/js/script.js?v=<?php echo $v('js/script.js'); ?>" defer></script>
     <script src="../assets/js/pos-discount.js?v=<?php echo $v('js/pos-discount.js'); ?>" defer></script>
+    <?php /* The rest of the POS — see the note in waiter_dashboard.php. Without pos-offline.js
+             every Pay and every KOT on this screen died on "window.rgPosSend is not a function". */ ?>
+    <script src="../assets/js/pos-offline.js?v=<?php echo $v('js/pos-offline.js'); ?>" defer></script>
+    <script src="../assets/js/pos-addons.js?v=<?php echo $v('js/pos-addons.js'); ?>" defer></script>
+    <script src="../assets/js/pos-combos.js?v=<?php echo $v('js/pos-combos.js'); ?>" defer></script>
+    <script src="../assets/js/pos-customer.js?v=<?php echo $v('js/pos-customer.js'); ?>" defer></script>
     <style>
         html, body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
         input, textarea, select { -webkit-user-select: text; user-select: text; }

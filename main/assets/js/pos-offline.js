@@ -23,7 +23,11 @@
   var ic = function (n) { return '<span class="material-symbols-rounded">' + n + '</span>'; };
   var money = function (n) { return (window.globalCurrencySymbol || '₹') + Number(n || 0).toFixed(2); };
   var say = function (m, t) { if (window.SX && SX.notify) SX.notify(m, t); else if (window.showNotification) showNotification(m, t); };
-  var RID = ((document.getElementById('restaurantId') || {}).textContent || '').trim() || 'x';
+  // Which restaurant's queue this is. #restaurantId only exists on the owner's dashboard; the
+  // manager and waiter screens set window.restaurant_id instead, so reading only the element would
+  // have filed their offline bills under "x" — one shared queue for every restaurant on the device.
+  var RID = (window.restaurant_id
+    || ((document.getElementById('restaurantId') || {}).textContent || '')).toString().trim() || 'x';
   var K = function (k) { return 'rgoff:' + RID + ':' + k; };
   var get = function (k, d) { try { var v = localStorage.getItem(K(k)); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
   var put = function (k, v) { try { localStorage.setItem(K(k), JSON.stringify(v)); return true; } catch (e) { return false; } };
