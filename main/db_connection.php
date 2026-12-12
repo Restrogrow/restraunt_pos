@@ -164,6 +164,37 @@ $options = [
 $max_retries = $is_hostinger_server ? 3 : 2; // Fewer retries for remote (already slower)
 $retry_delays = $is_hostinger_server ? [0.5, 1, 2] : [2, 5]; // Longer delays for remote connections
 
+/**
+ * Retrying is right for one request on its own and wrong for thirty at once.
+ *
+ * A dashboard page asks for around thirty things as it loads. If the database hiccups, each of
+ * those thirty requests works through the retries above on its own — sleeping up to three and a
+ * half seconds while holding a PHP worker. Shared hosting only allows so many workers at a time, so
+ * they all fill with sleeping requests, everything after them is refused, and every panel on the
+ * screen falls back to its "Try again" box. Press refresh and another thirty join the queue, which
+ * is exactly why it gets worse the more you refresh.
+ *
+ * So the first failure leaves a note. For the next few seconds every other request reads that note,
+ * tries once, and gives up straight away instead of sleeping through the same retries. One request
+ * still waits and retries properly — the rest stop making the jam worse. The note is cleared the
+ * moment a connection succeeds.
+ */
+if (!defined('DB_DOWN_WINDOW')) define('DB_DOWN_WINDOW', 6);   // seconds
+
+function dbDownFile(): string {
+    return sys_get_temp_dir() . '/rg_db_down_' . md5(__DIR__) . '.flag';
+}
+/** True when a connection failed in the last few seconds, so this one should not sleep through it. */
+function dbRecentlyDown(): bool {
+    $f = dbDownFile();
+    $t = @filemtime($f);
+    if (!$t) return false;
+    if (time() - $t > DB_DOWN_WINDOW) { @unlink($f); return false; }
+    return true;
+}
+function dbMarkDown(): void { @touch(dbDownFile()); }
+function dbMarkUp(): void { $f = dbDownFile(); if (@filemtime($f)) @unlink($f); }
+
 // Connection statistics (for monitoring)
 if (!isset($GLOBALS['db_connection_stats'])) {
     $GLOBALS['db_connection_stats'] = [
@@ -200,9 +231,13 @@ function createDatabaseConnection() {
     $pdo = null;
     $last_error = null;
     $connection_attempt = 0;
-    
+
+    // Someone just failed to connect. Try once and fail fast rather than queue up behind the same
+    // retries — see the note by DB_DOWN_WINDOW.
+    $tries = dbRecentlyDown() ? 1 : $max_retries;
+
     // Retry logic for connection failures with progressive backoff
-    for ($attempt = 1; $attempt <= $max_retries; $attempt++) {
+    for ($attempt = 1; $attempt <= $tries; $attempt++) {
         $connection_attempt = $attempt;
         $GLOBALS['db_connection_stats']['attempts']++;
         
@@ -323,6 +358,7 @@ function createDatabaseConnection() {
             if ($attempt > 1) {
                 $GLOBALS['db_connection_stats']['retries']++;
             }
+            dbMarkUp();   // the database is answering again: let everyone retry properly from here
             return $pdo; // Return connection
             
         } catch (PDOException $e) {
@@ -344,9 +380,9 @@ function createDatabaseConnection() {
                 strpos($error_msg, 'Too many connections') !== false ||
                 $error_code == 1226) {
                 
-                if ($attempt < $max_retries) {
+                if ($attempt < $tries) {
                     $delay = $retry_delays[$attempt - 1] ?? 1;
-                    error_log("Connection limit reached, waiting {$delay}s before retry (attempt $attempt/$max_retries)");
+                    error_log("Connection limit reached, waiting {$delay}s before retry (attempt $attempt/$tries)");
                     sleep($delay);
                 }
             } elseif (strpos($error_msg, 'Connection refused') !== false ||
@@ -354,9 +390,9 @@ function createDatabaseConnection() {
                       strpos($error_msg, 'did not properly respond') !== false ||
                       $error_code == 2002 || $error_code == 2006) {
                 // Network/timeout errors - wait longer and retry
-                if ($attempt < $max_retries) {
+                if ($attempt < $tries) {
                     $delay = $retry_delays[$attempt - 1] ?? 2;
-                    error_log("Connection timeout/network error, waiting {$delay}s before retry (attempt $attempt/$max_retries): $error_msg");
+                    error_log("Connection timeout/network error, waiting {$delay}s before retry (attempt $attempt/$tries): $error_msg");
                     sleep($delay);
                 }
             } else {
@@ -368,7 +404,10 @@ function createDatabaseConnection() {
     
     // If still no connection after retries, throw error
     if (!$pdo || !($pdo instanceof PDO)) {
-        throw $last_error ?? new Exception('Failed to establish database connection after ' . $max_retries . ' attempts');
+        // Leave the note, so the requests arriving right behind this one fail fast instead of each
+        // sleeping through the same retries and filling every worker on the server.
+        dbMarkDown();
+        throw $last_error ?? new Exception('Failed to establish database connection after ' . $tries . ' attempts');
     }
     
     return $pdo;
