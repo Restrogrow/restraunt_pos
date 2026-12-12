@@ -45,7 +45,12 @@ try {
         }
     }
     
-    $stmt = $conn->prepare("SELECT id, restaurant_id, member_name, email, phone, role, is_active, created_at FROM staff WHERE restaurant_id = ? ORDER BY role, member_name ASC");
+    // permissions: the ticked screens for a Custom member, so Edit opens with their boxes already
+    // checked. Asked for separately, so a database that has not grown the column yet still lists staff.
+    require_once __DIR__ . '/../config/authorization_config.php';
+    $hasPerms = rgStaffPermissionsEnsure($conn);
+    $cols = 'id, restaurant_id, member_name, email, phone, role, is_active, created_at' . ($hasPerms ? ', permissions' : '');
+    $stmt = $conn->prepare("SELECT $cols FROM staff WHERE restaurant_id = ? ORDER BY role, member_name ASC");
     $stmt->execute([$restaurant_id]);
     $staff = $stmt->fetchAll(PDO::FETCH_ASSOC);
     

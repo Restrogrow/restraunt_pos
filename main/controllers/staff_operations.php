@@ -81,10 +81,20 @@ function handleAddStaff($conn, $restaurant_id) {
     $phone = trim($_POST['restaurantPhone'] ?? '');
     $password = $_POST['memberPassword'] ?? '';
     $role = trim($_POST['memberRole'] ?? 'Waiter');
-    if (in_array($role, ['Delivery', 'Cashier', 'Bartender'], true)) {
+    if (in_array($role, ['Delivery', 'Cashier', 'Bartender', 'Custom'], true)) {
         // these roles are added to the staff table the first time they're used (config/staff_roles.php)
         require_once __DIR__ . '/../config/staff_roles.php';
         staffRolesEnsure($conn);
+    }
+    // Custom: the screens the owner ticked. Expanded here so what is stored already includes
+    // everything those screens stand on — see RG_PERMISSION_DEPENDS. A permission that is not the
+    // owner's to give is dropped by the same call, so nothing arrives by editing the form by hand.
+    $permissionsJson = null;
+    if ($role === 'Custom') {
+        rgStaffPermissionsEnsure($conn);
+        $picked = $_POST['permissions'] ?? [];
+        if (is_string($picked)) $picked = array_filter(array_map('trim', explode(',', $picked)));
+        $permissionsJson = json_encode(rgExpandPermissions(is_array($picked) ? $picked : []));
     }
     if ($role === 'Delivery') {
         require_once __DIR__ . '/../config/rider_engine.php';
@@ -149,8 +159,8 @@ function handleAddStaff($conn, $restaurant_id) {
     $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
     
     // Insert staff
-    $stmt = $conn->prepare("INSERT INTO staff (restaurant_id, member_name, email, phone, password, role) VALUES (?, ?, ?, ?, ?, ?)");
-    $stmt->execute([$restaurant_id, $memberName, $email, $fullPhone, $hashedPassword, $role]);
+    $stmt = $conn->prepare("INSERT INTO staff (restaurant_id, member_name, email, phone, password, role, permissions) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    $stmt->execute([$restaurant_id, $memberName, $email, $fullPhone, $hashedPassword, $role, $permissionsJson]);
     
     require_once __DIR__ . '/../config/activity_log.php';
     logActivity($conn, $restaurant_id, 'staff.add', 'Added staff member ' . $memberName . ' as ' . $role, ['role' => $role], 'staff', $conn->lastInsertId());
@@ -165,10 +175,20 @@ function handleUpdateStaff($conn, $restaurant_id) {
     $phone = trim($_POST['restaurantPhone'] ?? '');
     $password = $_POST['memberPassword'] ?? '';
     $role = trim($_POST['memberRole'] ?? 'Waiter');
-    if (in_array($role, ['Delivery', 'Cashier', 'Bartender'], true)) {
+    if (in_array($role, ['Delivery', 'Cashier', 'Bartender', 'Custom'], true)) {
         // these roles are added to the staff table the first time they're used (config/staff_roles.php)
         require_once __DIR__ . '/../config/staff_roles.php';
         staffRolesEnsure($conn);
+    }
+    // Custom: the screens the owner ticked. Expanded here so what is stored already includes
+    // everything those screens stand on — see RG_PERMISSION_DEPENDS. A permission that is not the
+    // owner's to give is dropped by the same call, so nothing arrives by editing the form by hand.
+    $permissionsJson = null;
+    if ($role === 'Custom') {
+        rgStaffPermissionsEnsure($conn);
+        $picked = $_POST['permissions'] ?? [];
+        if (is_string($picked)) $picked = array_filter(array_map('trim', explode(',', $picked)));
+        $permissionsJson = json_encode(rgExpandPermissions(is_array($picked) ? $picked : []));
     }
     if ($role === 'Delivery') {
         require_once __DIR__ . '/../config/rider_engine.php';
@@ -235,11 +255,11 @@ function handleUpdateStaff($conn, $restaurant_id) {
             return;
         }
         $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-        $stmt = $conn->prepare("UPDATE staff SET member_name = ?, email = ?, phone = ?, password = ?, role = ? WHERE id = ? AND restaurant_id = ?");
-        $stmt->execute([$memberName, $email, $fullPhone, $hashedPassword, $role, $staffId, $restaurant_id]);
+        $stmt = $conn->prepare("UPDATE staff SET member_name = ?, email = ?, phone = ?, password = ?, role = ?, permissions = ? WHERE id = ? AND restaurant_id = ?");
+        $stmt->execute([$memberName, $email, $fullPhone, $hashedPassword, $role, $permissionsJson, $staffId, $restaurant_id]);
     } else {
-        $stmt = $conn->prepare("UPDATE staff SET member_name = ?, email = ?, phone = ?, role = ? WHERE id = ? AND restaurant_id = ?");
-        $stmt->execute([$memberName, $email, $fullPhone, $role, $staffId, $restaurant_id]);
+        $stmt = $conn->prepare("UPDATE staff SET member_name = ?, email = ?, phone = ?, role = ?, permissions = ? WHERE id = ? AND restaurant_id = ?");
+        $stmt->execute([$memberName, $email, $fullPhone, $role, $permissionsJson, $staffId, $restaurant_id]);
     }
     
     require_once __DIR__ . '/../config/activity_log.php';

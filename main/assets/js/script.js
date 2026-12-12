@@ -7907,7 +7907,13 @@ document.addEventListener("DOMContentLoaded", () => {
     formData.append('restaurantPhone', document.getElementById('staffPhone').value.trim());
     formData.append('memberPassword', document.getElementById('memberPassword').value);
     formData.append('memberRole', document.getElementById('memberRole').value);
-    
+    // Custom: the ticked screens. Sent as one comma-joined value, because this request goes as
+    // url-encoded text rather than a form body and a repeated permissions[] would be dropped.
+    if (document.getElementById('memberRole').value === 'Custom') {
+      const picked = [...document.querySelectorAll('#memberPermissionsList input[name="permissions[]"]:checked')].map(i => i.value);
+      formData.append('permissions', picked.join(','));
+    }
+
     try {
       const response = await fetch("../controllers/staff_operations.php", {
         method: "POST",
@@ -7936,6 +7942,80 @@ document.addEventListener("DOMContentLoaded", () => {
   if (staffForm) {
     staffForm.addEventListener("submit", handleStaffSubmit);
   }
+
+  /**
+   * The Custom role's checklist.
+   *
+   * Some screens only work on top of another — payments need orders, the drawer needs payments,
+   * a reservation needs tables. Ticking one of those ticks what it stands on, in front of the
+   * owner, so the set they are looking at is the set that will be saved. (The server expands it
+   * again on save, so this is a courtesy rather than the rule.)
+   *
+   * Un-ticking works the other way: take away orders and anything that needed orders goes too,
+   * rather than leaving a tick that quietly does nothing.
+   */
+  (function () {
+    var box = document.getElementById('memberPermissionsBox');
+    var roleSel = document.getElementById('memberRole');
+    if (!box || !roleSel) return;
+    var list = document.getElementById('memberPermissionsList');
+    var note = document.getElementById('memberPermissionsNote');
+
+    function boxes() { return [].slice.call(list.querySelectorAll('input[name="permissions[]"]')); }
+    function needsOf(cb) { return (cb.getAttribute('data-needs') || '').split(',').filter(Boolean); }
+    function byValue(v) { return boxes().filter(function (c) { return c.value === v; })[0]; }
+
+    function settle(changed) {
+      var guard = 0;
+      if (changed && changed.checked) {
+        // pull in everything it stands on, all the way down
+        var queue = needsOf(changed);
+        while (queue.length && ++guard < 200) {
+          var v = queue.shift(), c = byValue(v);
+          if (c && !c.checked) { c.checked = true; queue = queue.concat(needsOf(c)); }
+        }
+      } else if (changed) {
+        // drop anything that stood on it, all the way up
+        var again = true;
+        while (again && ++guard < 200) {
+          again = false;
+          boxes().forEach(function (c) {
+            if (!c.checked) return;
+            if (needsOf(c).some(function (v) { var d = byValue(v); return d && !d.checked; })) { c.checked = false; again = true; }
+          });
+        }
+      }
+      // show which ones were brought along, so nothing lands silently
+      var auto = boxes().filter(function (c) {
+        return c.checked && boxes().some(function (o) { return o.checked && o !== c && needsOf(o).indexOf(c.value) !== -1; });
+      }).map(function (c) { return c.parentElement.querySelector('b').textContent; });
+      var n = boxes().filter(function (c) { return c.checked; }).length;
+      note.textContent = n === 0
+        ? 'Nothing ticked — they will be able to sign in and see the dashboard, nothing else.'
+        : (n + ' screen' + (n === 1 ? '' : 's') + ' ticked' + (auto.length ? ' · ' + auto.join(', ') + ' came along because something above needs ' + (auto.length === 1 ? 'it' : 'them') : ''));
+    }
+
+    list.addEventListener('change', function (e) {
+      if (e.target && e.target.name === 'permissions[]') settle(e.target);
+    });
+
+    function sync() {
+      var custom = roleSel.value === 'Custom';
+      box.hidden = !custom;
+      if (custom) settle(null);
+    }
+    roleSel.addEventListener('change', sync);
+    sync();
+
+    // used by Edit, to tick what this person already has
+    window.rgSetStaffPermissions = function (list2) {
+      var want = {};
+      (list2 || []).forEach(function (v) { want[v] = true; });
+      boxes().forEach(function (c) { c.checked = !!want[c.value]; });
+      settle(null);
+    };
+    window.rgSyncStaffPermissionsBox = sync;
+  })();
   
   // Load staff
   async function loadStaff() {
@@ -7946,6 +8026,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const result = await response.json();
       
       if (result.success) {
+        // kept so Edit can tick a Custom member's own screens without asking the server again
+        window.rgStaffCache = result.data || [];
         displayStaff(result.data);
       } else {
         staffList.innerHTML = '<div class="empty-state"><span class="material-symbols-rounded">error</span><h3>Error</h3><p>' + escapeHtml(result.message) + '</p></div>';
@@ -8014,7 +8096,16 @@ document.addEventListener("DOMContentLoaded", () => {
     
     document.getElementById('memberRole').value = role;
     document.getElementById('memberPassword').required = false;
-    
+    // Custom: show the checklist with this person's own screens already ticked, so Edit opens on
+    // what they have rather than on nothing.
+    if (window.rgSyncStaffPermissionsBox) window.rgSyncStaffPermissionsBox();
+    if (role === 'Custom' && window.rgSetStaffPermissions) {
+      var row = (window.rgStaffCache || []).filter(function (x) { return String(x.id) === String(staffId); })[0];
+      var have = [];
+      if (row && row.permissions) { try { have = JSON.parse(row.permissions) || []; } catch (e) { have = []; } }
+      window.rgSetStaffPermissions(have);
+    }
+
     // Update modal title
     document.querySelector('#staffModal h2').textContent = 'Edit Staff Member';
     document.getElementById('staffSaveBtn').textContent = 'Update';

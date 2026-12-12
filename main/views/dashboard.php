@@ -7659,8 +7659,37 @@ function toggleGatewayProvider() {
               <option value="Bartender">Bartender (bar tickets only)</option>
               <option value="Cashier">Cashier</option>
               <option value="Delivery" id="memberRoleDelivery"<?php echo $ownRiders ? '' : ' hidden disabled'; ?>>Delivery rider</option>
+              <option value="Custom">Custom — pick the screens yourself</option>
             </select>
           </div>
+
+          <?php
+            // The Custom role's checklist. Shown only when Custom is picked (staff-studio.js).
+            // Each box carries what it depends on, so ticking the cash drawer also ticks payments
+            // and orders in front of the owner rather than quietly on save.
+            require_once __DIR__ . '/../config/authorization_config.php';
+            $rgDeps = unserialize(RG_PERMISSION_DEPENDS);
+          ?>
+          <div class="form-group" id="memberPermissionsBox" hidden>
+            <label>What can they open?</label>
+            <p class="st-help" style="margin:0 0 10px">Tick the screens this person needs. Some only work on top of another — ticking one of those brings the rest with it, and you will see them tick themselves.</p>
+            <div id="memberPermissionsList">
+              <?php foreach (rgAssignablePermissions() as $groupName => $perms): ?>
+                <div class="rgperm-group">
+                  <div class="rgperm-head"><?php echo htmlspecialchars($groupName); ?></div>
+                  <?php foreach ($perms as $key => $meta): ?>
+                    <label class="rgperm">
+                      <input type="checkbox" name="permissions[]" value="<?php echo htmlspecialchars($key); ?>"
+                             data-needs="<?php echo htmlspecialchars(implode(',', $rgDeps[$key] ?? [])); ?>">
+                      <span><b><?php echo htmlspecialchars($meta[0]); ?></b><small><?php echo htmlspecialchars($meta[1]); ?></small></span>
+                    </label>
+                  <?php endforeach; ?>
+                </div>
+              <?php endforeach; ?>
+            </div>
+            <p class="st-help" id="memberPermissionsNote" style="margin:10px 0 0"></p>
+          </div>
+
           <div class="form-actions">
             <button type="button" class="btn btn-cancel" id="staffCancelBtn">Cancel</button>
             <button type="submit" class="btn btn-save" id="staffSaveBtn">Save</button>
@@ -9729,4 +9758,56 @@ window.testPushNotification = testPushNotification;
      ERROR MONITOR — JavaScript Functions
      ═══════════════════════════════════════════════════════════════ -->
 <script>
+
+<?php
+// ── Custom role: take the screens this person was not given off the menu ────────────────────────
+// The lock is requirePermission() inside each API; this is the menu, so they are not shown doors
+// that will not open. Only runs for a Custom member — the owner and the fixed roles are untouched.
+if (($_SESSION['role'] ?? '') === 'Custom'):
+    require_once __DIR__ . '/../config/page_permissions.php';
+?>
+<script>
+(function () {
+  var allowed = <?php echo json_encode(rgAllowedPages(), JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+  var ok = {}; allowed.forEach(function (p) { ok[p] = true; });
+
+  function prune() {
+    // every link to a screen this person does not have
+    document.querySelectorAll('[data-page]').forEach(function (el) {
+      if (!ok[el.getAttribute('data-page')]) {
+        var row = el.closest('li') || el;
+        row.remove();
+      }
+    });
+    // a group heading whose children have all gone takes itself with it
+    document.querySelectorAll('.submenu-toggle').forEach(function (t) {
+      var li = t.closest('li');
+      if (!li) return;
+      if (!li.querySelector('[data-page]')) li.remove();
+    });
+  }
+  prune();
+  // the sidebar is rebuilt when the navigation style changes (assets/js/nav-style.js)
+  new MutationObserver(function () { prune(); }).observe(document.body, { childList: true, subtree: true });
+
+  // Typing a page name in the console, or an old link, must not get round the menu either. The
+  // API would refuse the data anyway; this keeps the screen honest instead of showing an empty
+  // shell with error boxes in it.
+  var open0 = window.showPage;
+  Object.defineProperty(window, 'showPage', {
+    configurable: true,
+    get: function () {
+      return function (page) {
+        if (page && !ok[page]) {
+          if (window.showNotification) showNotification('You do not have access to that screen.', 'error');
+          return;
+        }
+        return open0 && open0.apply(this, arguments);
+      };
+    },
+    set: function (f) { open0 = f; }
+  });
+})();
+</script>
+<?php endif; ?>
 </html>

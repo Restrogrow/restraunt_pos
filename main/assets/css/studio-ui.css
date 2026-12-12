@@ -4065,3 +4065,20 @@ body:has(#posPage.page.active) #poBar { display: none; }   /* the POS shows the 
   .rg-upi-card { padding: 14px; }
   .rg-upi-actions .rg-upi-btn { flex: 1 1 100%; }
 }
+
+/* The Custom role's screen checklist (views/dashboard.php, staff form). Two columns on a desktop,
+   one on a phone, so a long list stays readable without the modal growing a second scrollbar. */
+#memberPermissionsList { max-height: 320px; overflow-y: auto; padding-right: 4px; }
+.rgperm-group { margin-bottom: 12px; }
+.rgperm-head { font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #9ca3af; margin: 0 0 6px; }
+.rgperm { display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 6px; cursor: pointer; background: #fff; }
+.rgperm:hover { border-color: #c7d2fe; background: #f8faff; }
+.rgperm input { margin: 2px 0 0; flex-shrink: 0; width: 16px; height: 16px; cursor: pointer; }
+.rgperm span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rgperm b { font-size: .84rem; font-weight: 700; color: #111827; }
+.rgperm small { font-size: .74rem; color: #6b7280; line-height: 1.35; }
+.rgperm:has(input:checked) { border-color: #3b82f6; background: #eff6ff; }
+@media (min-width: 640px) {
+  .rgperm-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .rgperm-head { grid-column: 1 / -1; }
+}

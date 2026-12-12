@@ -499,6 +499,8 @@ function handleLogin() {
                 $redirect = '../views/manager_dashboard.php';
                 break;
             case 'Admin':
+            case 'Custom':   // the full dashboard, with the screens they were not given taken off
+                             // the menu (config/page_permissions.php)
             default:
                 $redirect = '../views/dashboard.php';
                 break;
