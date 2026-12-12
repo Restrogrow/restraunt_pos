@@ -130,6 +130,8 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <script src="../assets/js/pos-discount.js?v=<?php echo $v('js/pos-discount.js'); ?>" defer></script>
     <?php /* The rest of the POS — see the note in waiter_dashboard.php. Without pos-offline.js
              every Pay and every KOT on this screen died on "window.rgPosSend is not a function". */ ?>
+    <?php /* rg-modal.js first — see the note in waiter_dashboard.php */ ?>
+    <script src="../assets/js/rg-modal.js?v=<?php echo $v('js/rg-modal.js'); ?>" defer></script>
     <script src="../assets/js/pos-offline.js?v=<?php echo $v('js/pos-offline.js'); ?>" defer></script>
     <script src="../assets/js/pos-addons.js?v=<?php echo $v('js/pos-addons.js'); ?>" defer></script>
     <script src="../assets/js/pos-combos.js?v=<?php echo $v('js/pos-combos.js'); ?>" defer></script>

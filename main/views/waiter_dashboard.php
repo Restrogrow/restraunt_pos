@@ -138,6 +138,10 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
              KOT answered "Network error. Please check your connection": no bill, no kitchen ticket,
              the cart still sitting there full. Same for every manager. The cart also reaches for
              rgPosCustomer, posOpenBill and rgPosAddons, so those come too. */ ?>
+    <?php /* rg-modal.js first: pos-addons and pos-customer open their pickers with window.rgModal()
+             and neither checks it exists, so without this the add-on button on a cart line and the
+             customer QR would both die the same way Pay did. */ ?>
+    <script src="../assets/js/rg-modal.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/rg-modal.js'); ?>" defer></script>
     <script src="../assets/js/pos-offline.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/pos-offline.js'); ?>" defer></script>
     <script src="../assets/js/pos-addons.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/pos-addons.js'); ?>" defer></script>
     <script src="../assets/js/pos-combos.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/pos-combos.js'); ?>" defer></script>
