@@ -97,16 +97,23 @@ try {
         throw new Exception('Method name is too long');
     }
 
-    // The UPI ID this method pays into, so the POS can show a link and a QR with the bill amount
-    // already in them (config/upi_link.php). Refused rather than stored when it is not a UPI ID:
-    // a typo here sends a customer's money somewhere else, or nowhere.
+    // The account this method pays into, so the counter can show the customer a QR to scan
+    // (config/upi_link.php). Refused rather than stored when it is not a usable id: a typo here
+    // sends a customer's money somewhere else, or nowhere.
+    //
+    // Takes a UPI handle *or* a plain wallet id, because outside India it is not a UPI handle at
+    // all — eSewa and Khalti use the owner's mobile number, and demanding `name@bank` meant a Nepal
+    // restaurant could not fill this in at all. The message names whichever its own country uses.
     require_once __DIR__ . '/../config/upi_link.php';
+    require_once __DIR__ . '/../config/payment_methods.php';
     $upi_id = null;
     $upiSent = array_key_exists('upi_id', $_POST);
     if ($upiSent && trim((string)$_POST['upi_id']) !== '') {
-        $upi_id = rgUpiId($_POST['upi_id']);
+        $upi_id = rgWalletId($_POST['upi_id']);
         if ($upi_id === null) {
-            throw new Exception('That does not look like a UPI ID. It should look like yourname@okhdfcbank.');
+            throw new Exception(paymentMethodsCountryIsNepal($conn, $restaurant_id)
+                ? 'That does not look like an eSewa / Khalti ID. Use the mobile number the wallet is registered to, like 9803851097.'
+                : 'That does not look like a UPI ID. It should look like yourname@okhdfcbank.');
         }
     }
 

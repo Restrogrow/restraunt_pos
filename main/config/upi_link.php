@@ -51,6 +51,28 @@ if (!function_exists('rgUpiLink')) {
     }
 
     /**
+     * The account id a payment method pays into, cleaned up, or null if it is nothing usable.
+     *
+     * Wider than rgUpiId() on purpose. UPI is India's; a restaurant in Nepal pays into eSewa or
+     * Khalti, where the id is the owner's mobile number, and one in another country may use
+     * something else again. rgUpiId() stays strict because it builds `upi://pay` links, where a
+     * wrong handle sends real money to a real stranger — but refusing to even *store* a Nepali
+     * wallet number meant a Nepal restaurant could not fill this field in at all, so the counter
+     * had nothing to show the customer.
+     *
+     * Accepts: a UPI ID (`name@bank`), or a plain handle — digits, letters, dot, dash, underscore,
+     * 3 to 64 long. Never rewritten in the middle, same reason as rgUpiId().
+     */
+    function rgWalletId($raw): ?string
+    {
+        $v = trim((string)$raw);
+        if ($v === '') return null;
+        $upi = rgUpiId($v);
+        if ($upi !== null) return $upi;
+        return preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/', $v) ? $v : null;
+    }
+
+    /**
      * A reference the restaurant can find again in its bank statement: letters and digits only,
      * which is all `tr` reliably carries, and 35 characters at most.
      */

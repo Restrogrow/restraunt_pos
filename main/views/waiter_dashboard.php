@@ -132,6 +132,11 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <script src="../assets/js/direct-printer.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/direct-printer.js'); ?>" defer></script>
     <script src="../assets/js/script.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/script.js'); ?>" defer></script>
     <script src="../assets/js/pos-discount.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/pos-discount.js'); ?>" defer></script>
+    <?php /* "Show QR" at the till, so the customer scans and pays the exact bill. script.js already
+             asks for window.rgUpiPay, but upi-pay.js was only loaded on the owner dashboard — so on
+             this screen the button never appeared. qrcode.min.js must load first: it draws the QR. */ ?>
+    <script src="../assets/libs/qrcode/qrcode.min.js" defer></script>
+    <script src="../assets/js/upi-pay.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/upi-pay.js'); ?>" defer></script>
     <?php /* The rest of the POS. script.js sends every Pay and every KOT through window.rgPosSend(),
              which lives in pos-offline.js — and only the owner's dashboard was loading it. So a
              waiter filling a cart and pressing Pay got "window.rgPosSend is not a function", and

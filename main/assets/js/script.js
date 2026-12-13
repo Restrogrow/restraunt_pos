@@ -469,8 +469,14 @@ window.showSplitPaymentModal = async function(total, opts) {
     // dialog appearing over that would be in the way as often as not.
     function renderUpiButtons() {
       if (!upiWrap) return;
+      // Offered for an uploaded QR too, not only a UPI ID. Outside India the wallets (eSewa,
+      // Khalti, FonePay) issue the restaurant a fixed QR image instead of a scannable handle, and
+      // only looking at upi_id meant those counters had no QR to show at all.
       const canUpi = window.rgUpiPay
-        ? selectedIdxs.filter((i) => window.rgUpiPay.cleanId(methods[i] && methods[i].upi_id))
+        ? selectedIdxs.filter((i) => {
+            const m = methods[i];
+            return m && (window.rgUpiPay.cleanId(m.upi_id) || m.qr_code_url);
+          })
         : [];
       if (!canUpi.length) { upiWrap.style.display = 'none'; upiWrap.innerHTML = ''; return; }
       upiWrap.style.display = 'flex';
@@ -492,6 +498,9 @@ window.showSplitPaymentModal = async function(total, opts) {
             amount: Math.max(amountsByIdx[i] || 0, 0),
             note: (opts && opts.note) ? String(opts.note).slice(0, 50) : '',
             currency: 'INR',
+            symbol: currency,              // the restaurant's own symbol, not always ₹
+            label: m.method_name,
+            qrImage: m.qr_code_url ? '../' + m.qr_code_url : '',   // the fixed merchant QR, if any
           });
         });
       });
@@ -12419,7 +12428,7 @@ function renderPaymentMethods() {
         <div class="gw-pm-name"><b>${escapeHtml(methodName)}</b><small>${isBuiltin ? 'Built in' : 'Added by you'} · position ${escapeHtml(String(method.display_order ?? 0))}</small></div>
         <span class="sx-pill ${isActive ? 'ok' : 'muted'}">${isActive ? 'On' : 'Off'}</span>
       </div>
-      ${qrUrl ? `<div class="gw-pm-qr"><img src="${escapeHtml(qrUrl)}" alt="Payment QR for ${escapeHtml(methodName)}" onerror="this.parentElement.style.display='none';"><small>Shown to the customer when they pay by ${escapeHtml(methodName)}</small></div>` : ''}
+      ${qrUrl ? `<div class="gw-pm-qr"><img src="../${escapeHtml(qrUrl)}" alt="Payment QR for ${escapeHtml(methodName)}" onerror="this.parentElement.style.display='none';"><small>Shown to the customer when they pay by ${escapeHtml(methodName)}</small></div>` : ''}
       <div class="gw-pm-acts">
         <button type="button" class="btn-action-small" onclick="editPaymentMethodEntry(${method.id})"><span class="material-symbols-rounded">edit</span>Edit</button>
         <button type="button" class="btn-action-small" onclick="uploadPaymentMethodQR(${method.id})"><span class="material-symbols-rounded">qr_code_2</span>${qrUrl ? 'Change QR' : 'Add QR'}</button>

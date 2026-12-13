@@ -54,7 +54,11 @@ try {
         $m['display_order'] = (int)$m['display_order'];
         $m['is_active'] = (int)$m['is_active'];
         $m['is_builtin'] = (int)$m['is_builtin'];
-        $m['qr_code_url'] = ((int)$m['has_qr'] === 1) ? ('payment_method_qr.php?id=' . $m['id']) : '';
+        // Relative to main/, the same shape auth.php returns for the business QR, because every
+        // page that shows this sits in main/views/ and prefixes '../'. It used to come back as a
+        // bare 'payment_method_qr.php?id=N', which from main/views/ points at a file that is not
+        // there — so an uploaded payment QR never actually appeared anywhere.
+        $m['qr_code_url'] = ((int)$m['has_qr'] === 1) ? ('api/payment_method_qr.php?id=' . $m['id']) : '';
         $m['upi_id'] = $m['upi_id'] ?: '';
         $m['payee_name'] = $payeeName;
         unset($m['has_qr']);
