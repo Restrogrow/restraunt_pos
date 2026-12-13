@@ -57,6 +57,38 @@ try {
         exit();
     }
 
+    // Optional: the bill settled across more than one method — [{"method":"Cash","amount":300},
+    // {"method":"UPI","amount":299}]. Half in cash and the rest on a QR is ordinary at a counter,
+    // and without this the whole bill had to be filed under a single method, which made the
+    // Payments page wrong about where the money actually came from.
+    // Absent means the old single-method behaviour, untouched.
+    $splits = [];
+    $splitsRaw = trim((string)($_POST['splits'] ?? ''));
+    if ($splitsRaw !== '') {
+        $decoded = json_decode($splitsRaw, true);
+        if (!is_array($decoded)) {
+            echo json_encode(['success' => false, 'message' => 'Could not read the payment split']);
+            exit();
+        }
+        foreach ($decoded as $row) {
+            $rm = trim((string)($row['method'] ?? ''));
+            $ra = round((float)($row['amount'] ?? 0), 2);
+            if ($rm === '' || $ra <= 0) continue;
+            if (!in_array($rm, $methods, true)) {
+                try {
+                    $own = $conn->prepare('SELECT COUNT(*) FROM payment_methods WHERE restaurant_id = ? AND method_name = ?');
+                    $own->execute([$restaurant_id, $rm]);
+                    if ((int)$own->fetchColumn() > 0) $methods[] = $rm;
+                } catch (PDOException $e) { /* no payment_methods table yet */ }
+            }
+            if (!in_array($rm, $methods, true)) {
+                echo json_encode(['success' => false, 'message' => 'Invalid payment method: ' . $rm]);
+                exit();
+            }
+            $splits[] = ['method' => $rm, 'amount' => $ra];
+        }
+    }
+
     if (!$orderId || !$status) {
         echo json_encode(['success' => false, 'message' => 'Missing required parameters']);
         exit();
@@ -104,9 +136,34 @@ try {
                 $paid->execute([$orderId, $restaurant_id]);
                 $rest = round((float)($ordRow['total'] ?? 0) - (float)$paid->fetchColumn(), 2);
                 if ($rest > 0) {
-                    $payMethod = $method !== '' ? $method : (string)($ordRow['payment_method'] ?? '');
-                    if ($payMethod === '' || $payMethod === 'Due') $payMethod = 'Cash';
-                    $conn->prepare("INSERT INTO payments (restaurant_id, order_id, amount, payment_method, payment_status) VALUES (?, ?, ?, ?, 'Success')")->execute([$restaurant_id, $orderId, $rest, $payMethod]);
+                    $ins = $conn->prepare("INSERT INTO payments (restaurant_id, order_id, amount, payment_method, payment_status) VALUES (?, ?, ?, ?, 'Success')");
+                    if ($splits) {
+                        // The split has to add up to what is still owed, to the paisa. Letting it
+                        // through otherwise would leave the Payments page saying a different number
+                        // from the bill, which is worse than refusing and saying why.
+                        $sum = 0.0;
+                        foreach ($splits as $s) $sum += $s['amount'];
+                        if (abs(round($sum, 2) - $rest) > 0.01) {
+                            $conn->rollBack();
+                            // `due` goes back as a number so the window can correct itself — part of
+                            // this bill may already be paid, which the Orders list does not know.
+                            echo json_encode([
+                                'success' => false,
+                                'due' => $rest,
+                                'message' => 'The split adds up to ' . number_format($sum, 2) . ', but ' . number_format($rest, 2) . ' is still due on this bill.',
+                            ]);
+                            exit();
+                        }
+                        foreach ($splits as $s) $ins->execute([$restaurant_id, $orderId, $s['amount'], $s['method']]);
+                        // the order's own column holds one name: the method that took the most
+                        usort($splits, fn($a, $b) => $b['amount'] <=> $a['amount']);
+                        $conn->prepare('UPDATE orders SET payment_method = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND restaurant_id = ?')
+                             ->execute([$splits[0]['method'], $orderId, $restaurant_id]);
+                    } else {
+                        $payMethod = $method !== '' ? $method : (string)($ordRow['payment_method'] ?? '');
+                        if ($payMethod === '' || $payMethod === 'Due') $payMethod = 'Cash';
+                        $ins->execute([$restaurant_id, $orderId, $rest, $payMethod]);
+                    }
                 }
                 // a dine-in bill settled: its kitchen tickets are done and the table frees up
                 if (($ordRow['order_type'] ?? '') === 'Dine-in' && !empty($ordRow['table_id'])) {
