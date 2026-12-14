@@ -222,7 +222,12 @@ if (strpos($imagePath, 'db:') === 0 || !empty($imageType)) {
     // Retrieve image from database
     try {
         if ($imageType === 'logo' && !empty($imageId)) {
-            // Get restaurant logo
+            // Get restaurant logo. Deliberately public (it is on the restaurant's own website), so
+            // the id is taken as given — callers are responsible for sending the owner's users.id.
+            // admin/get_session.php returns it as `user_id`; for a staff session that field used to
+            // be null and callers fell back to `id`, which is the staff table's row id, and the two
+            // tables' ids collide freely — which is how a client's bills came out carrying another
+            // restaurant's logo.
             try {
                 $stmt = $conn->prepare("SELECT logo_data, logo_mime_type, restaurant_logo FROM users WHERE id = ? LIMIT 1");
                 $stmt->execute([$imageId]);

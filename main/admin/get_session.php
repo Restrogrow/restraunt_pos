@@ -107,7 +107,11 @@ try {
             if (!empty($staffRow['restaurant_id'])) {
                 // enable_gst/tax_percent/tax_name: the app's POS works its tax out from these, and
                 // pos_operations.php rejects any tax that differs from the restaurant's own setting
-                $restStmt = $conn->prepare("SELECT restaurant_name, currency_symbol, restaurant_logo, business_qr_code_path, address, phone, phone_2, country, show_business_id, business_id_label, business_id_no, enable_delivery, enable_takeaway, enable_dinein, cod_enabled, enable_gst, tax_name, tax_percent FROM users WHERE restaurant_id = :restaurant_id LIMIT 1");
+                // `id AS owner_user_id`: the owner's row id, which is what api/image.php wants for the
+                // logo. Without it the staff row's own id was sent instead, and since the two come
+                // from different tables it happily matched a *different* restaurant — a client's
+                // bills printed with another restaurant's logo on them.
+                $restStmt = $conn->prepare("SELECT id AS owner_user_id, restaurant_name, currency_symbol, restaurant_logo, business_qr_code_path, address, phone, phone_2, country, show_business_id, business_id_label, business_id_no, enable_delivery, enable_takeaway, enable_dinein, cod_enabled, enable_gst, tax_name, tax_percent FROM users WHERE restaurant_id = :restaurant_id LIMIT 1");
                 $restStmt->execute([':restaurant_id' => $staffRow['restaurant_id']]);
                 $restRow = $restStmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
@@ -171,7 +175,10 @@ try {
 
     $responseData = [
         'id' => $row['id'] ?? ($_SESSION['user_id'] ?? $_SESSION['staff_id'] ?? null),
-        'user_id' => $_SESSION['user_id'] ?? null,
+        // The owner's users.id — the one that identifies the restaurant, whoever is logged in.
+        // A staff session has no user_id of its own, so this used to come back null and every
+        // caller fell through to `id`, which for staff is the staff table's id instead.
+        'user_id' => $_SESSION['user_id'] ?? ($row['owner_user_id'] ?? null),
         'staff_id' => $_SESSION['staff_id'] ?? null,
         'username' => $_SESSION['username'] ?? ($row['member_name'] ?? null),
         'restaurant_id' => $_SESSION['restaurant_id'],

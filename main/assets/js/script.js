@@ -12255,7 +12255,7 @@ async function loadProfileData() {
         const timestamp = Date.now(); // Cache-busting timestamp
         if (user.restaurant_logo.startsWith('db:')) {
           // Database-stored image - add cache-busting
-          logoPath = `../api/image.php?type=logo&id=${user.id || user.user_id || ''}&t=${timestamp}`;
+          logoPath = `../api/image.php?type=logo&id=${user.user_id || user.id || ''}&t=${timestamp}`;
         } else if (user.restaurant_logo.startsWith('http')) {
           // External URL
           logoPath = user.restaurant_logo + (user.restaurant_logo.includes('?') ? '&' : '?') + `t=${timestamp}`;

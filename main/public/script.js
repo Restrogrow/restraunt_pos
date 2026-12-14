@@ -4719,7 +4719,7 @@ async function loadRestaurantInfo() {
         const timestamp = Date.now(); // Cache-busting timestamp
         if (result.data.restaurant_logo.startsWith('db:')) {
           // Database-stored image
-          logoPath = `image.php?type=logo&id=${result.data.id || result.data.user_id || ''}&t=${timestamp}`;
+          logoPath = `image.php?type=logo&id=${result.data.user_id || result.data.id || ''}&t=${timestamp}`;
         } else if (result.data.restaurant_logo.startsWith('http')) {
           // External URL
           logoPath = result.data.restaurant_logo + (result.data.restaurant_logo.includes('?') ? '&' : '?') + `t=${timestamp}`;
@@ -5862,7 +5862,7 @@ async function loadProfileData() {
         let logoPath;
         if (user.restaurant_logo.startsWith('db:')) {
           // Database-stored image
-          logoPath = `image.php?type=logo&id=${user.id || user.user_id || ''}`;
+          logoPath = `image.php?type=logo&id=${user.user_id || user.id || ''}`;
         } else if (user.restaurant_logo.startsWith('http')) {
           // External URL
           logoPath = user.restaurant_logo;
