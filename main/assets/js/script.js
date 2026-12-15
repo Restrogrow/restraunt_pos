@@ -8581,6 +8581,17 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (wrap) wrap.hidden = !(dineIn && (listOpen || !id));
         if (none) none.hidden = !dineIn;
+
+        // While the table is being chosen, everything below the picker gets out of the way — the
+        // customer box, the cart lines, the totals and Pay/Hold/KOT. One question on the screen at
+        // a time: the list then fits without scrolling, and nobody can tap Pay with no table set.
+        // They all come straight back the moment a table is picked.
+        const section = sel.closest('.pos-cart-section');
+        if (section) section.classList.toggle('ot-choosing', !!listOpen);
+        // also on <body>, for the phone's fixed Pay bar: it lives outside the cart, and reaching it
+        // with :has() alone would leave it on screen on the older Android browsers that do not
+        // support :has() — which is most of the point of hiding it.
+        document.body.classList.toggle('ot-choosing-on', !!listOpen);
       }
 
       box.addEventListener('click', (e) => {

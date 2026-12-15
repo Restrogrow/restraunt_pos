@@ -254,3 +254,15 @@
   .ot-b { min-height: 44px; font-size: .86rem; }
   .ot-t { min-height: 44px; }   /* a thumb needs 44px, and this is the screen people bill from */
 }
+
+/* Choosing a table: the rest of the cart steps aside so the list fits on one screen, and Pay
+   cannot be tapped before the table is answered. Everything returns on the next tap. */
+.pos-cart-section.ot-choosing > #posCustBox,
+.pos-cart-section.ot-choosing > .pos-cart-items,
+.pos-cart-section.ot-choosing > .pos-cart-summary,
+.pos-cart-section.ot-choosing > .pos-cart-actions { display: none; }
+.pos-cart-section.ot-choosing .ot-wrap { max-height: min(60vh, 460px); }
+/* a plain class, not :has(): the phone's fixed Pay bar is the one this most needs to hide, and the
+   older Android browsers people bill on are exactly the ones without :has() support */
+body.ot-choosing-on .mobile-pos-bottom-actions,
+body.ot-choosing-on .mobile-bill-summary-card { display: none; }
