@@ -172,6 +172,10 @@
     if (stageWord(st, kindOf(type))) S = [stageWord(st, kindOf(type)), S[1]];
     var stopped = st === 'Cancelled' || st === 'Rejected', done = st === 'Completed';
     var id = parseInt(o.id, 10), num = esc(o.order_number || o.id);
+    // The Update payment window reads the order from here. premium() above has always done this;
+    // this card never did — so on the Orders page that window silently did nothing when its button
+    // was pressed, and Mark paid fell back to a bare yes/no with no way to say how it was paid.
+    (window._rgOrders = window._rgOrders || {})[id] = o;
     var pay = payLabel(o);
     var items = Array.isArray(o.items) ? o.items : [];
     var MAX = 4;

@@ -163,7 +163,11 @@
 
   function openPayment(orderId, own, opts) {
     var o = (window._rgOrders || {})[orderId];
-    if (!o) return;
+    // A silent return is how this went unnoticed: the button looked dead rather than broken. Say so.
+    if (!o) {
+      if (window.showNotification) window.showNotification('Could not read that order — refresh the list and try again.', 'error');
+      return;
+    }
     var cur = o.payment_status || 'Pending', method = o.payment_method || 'Cash';
     // what the status buttons open on — the order's own state unless the caller asked for another
     var preset = (opts && opts.preset) || cur;
