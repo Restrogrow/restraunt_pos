@@ -12145,6 +12145,15 @@ function markPaidButtonHtml(order) {
 window.markPaidButtonHtml = markPaidButtonHtml;
 
 async function markOrderPaid(orderId, btn) {
+  // Mark paid used to be a bare yes/no — the money went down as whatever the order already said,
+  // so a bill settled in cash could be filed under UPI and nobody could say otherwise. It opens the
+  // Update payment window instead: the restaurant's own methods, an amount against each when the
+  // bill is split, and Show QR for the ones that have an ID or a QR, exactly as the POS does.
+  if (typeof window.rgUpdatePayment === 'function' && (window._rgOrders || {})[orderId]) {
+    window.rgUpdatePayment(orderId, { preset: 'Paid' });   // they pressed Mark paid; open on Paid
+    return;
+  }
+  // the window needs the order on the page; where it isn't (an older list), fall back to the ask
   if (!(await (window.rgConfirm ? rgConfirm('The full amount has been received for this order.', { title: 'Mark as paid?', confirmText: 'Mark paid', icon: 'payments', danger: false }) : Promise.resolve(window.confirm('Mark this order as fully paid?'))))) return;
   if (btn) btn.disabled = true;
   const notify = (m, t) => (typeof showMessage === 'function' ? showMessage(m, t) : (window.showNotification || alert)(m, t));

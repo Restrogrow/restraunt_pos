@@ -155,15 +155,18 @@
     document.head.appendChild(s);
   }
 
-  window.rgUpdatePayment = function (orderId) {
+  /** opts.preset — the payment status to open with already picked ("Mark paid" opens on Paid). */
+  window.rgUpdatePayment = function (orderId, opts) {
     ensurePayCss();
-    loadMethods().then(function (mm) { openPayment(orderId, mm); });
+    loadMethods().then(function (mm) { openPayment(orderId, mm, opts || {}); });
   };
 
-  function openPayment(orderId, own) {
+  function openPayment(orderId, own, opts) {
     var o = (window._rgOrders || {})[orderId];
     if (!o) return;
     var cur = o.payment_status || 'Pending', method = o.payment_method || 'Cash';
+    // what the status buttons open on — the order's own state unless the caller asked for another
+    var preset = (opts && opts.preset) || cur;
     var total = Math.max(+o.total || 0, 0);
     var fmt = function (n) { return typeof window.formatCurrency === 'function' ? window.formatCurrency(n) : '₹' + (+n || 0).toFixed(2); };
     var money = fmt(o.total);
@@ -186,7 +189,7 @@
       '<div class="rgp-bal" data-g="bal"></div>' +
       '<div class="rgp-l">Payment</div><div class="rgp-opts" data-g="s">' + ['Paid', 'Partially Paid', 'Pending', 'Refunded'].map(function (s) {
         var allowed = statuses.indexOf(s) >= 0;
-        return '<button type="button" data-v="' + s + '"' + (s === cur ? ' class="on"' : '') + (allowed ? '' : ' disabled title="Not possible from ' + esc(PAY_LABEL[cur]) + '"') + '>' + ic({ Paid: 'check_circle', 'Partially Paid': 'pending', Pending: 'schedule', Refunded: 'undo' }[s]) + PAY_LABEL[s] + '</button>';
+        return '<button type="button" data-v="' + s + '"' + (s === preset && allowed ? ' class="on"' : '') + (allowed ? '' : ' disabled title="Not possible from ' + esc(PAY_LABEL[cur]) + '"') + '>' + ic({ Paid: 'check_circle', 'Partially Paid': 'pending', Pending: 'schedule', Refunded: 'undo' }[s]) + PAY_LABEL[s] + '</button>';
       }).join('') + '</div>' +
       '<p class="rgp-note">Now: <b>' + esc(PAY_LABEL[cur] || cur) + ' · ' + esc(method) + '</b>. A paid order can be refunded but not set back to unpaid.</p></div>';
     window.rgModal({
