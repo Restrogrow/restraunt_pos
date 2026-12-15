@@ -8514,7 +8514,75 @@ document.addEventListener("DOMContentLoaded", () => {
   // Load tables for POS
   window.loadTablesForPOS = async function() {
     const selectPosTable = document.getElementById("selectPosTable");
-    
+
+    /**
+     * Takeaway or Dine-in, as two buttons, with the tables appearing under Dine-in.
+     *
+     * A dropdown made the cashier open a list and read it to answer a question with two answers.
+     * Two buttons answer it in one tap, and the tables only take up room once they are the thing
+     * being chosen. The <select> stays underneath, hidden, holding the answer: the rest of the POS
+     * reads it, and the selected option's text is what prints on the bill and the KOT.
+     */
+    function renderOrderTypePicker(sel, byArea, many) {
+      const wrap = sel.closest('.pos-table-select') || sel.parentNode;
+      if (!wrap) return;
+      let box = wrap.querySelector('.ot-pick');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'ot-pick';
+        sel.insertAdjacentElement('afterend', box);
+      }
+      sel.classList.add('ot-hidden');
+
+      const tablesHtml = [...byArea.entries()].map(([area, list]) =>
+        (many ? `<div class="ot-area">${escapeHtml(area)}</div>` : '') +
+        '<div class="ot-tables">' + list.map((t) => {
+          const seats = +t.capacity > 0 ? ` title="${+t.capacity} seats"` : '';
+          return `<button type="button" class="ot-t" data-ot-table="${t.id}"${seats}>${escapeHtml(String(t.table_number))}</button>`;
+        }).join('') + '</div>'
+      ).join('');
+
+      box.innerHTML =
+        '<div class="ot-seg">' +
+          '<button type="button" class="ot-b" data-ot="away"><span class="material-symbols-rounded">shopping_bag</span>Takeaway</button>' +
+          '<button type="button" class="ot-b" data-ot="in"><span class="material-symbols-rounded">restaurant</span>Dine-in</button>' +
+        '</div>' +
+        (tablesHtml
+          ? '<div class="ot-wrap" hidden>' + tablesHtml + '</div>'
+          : '<p class="ot-none" hidden>No tables set up yet — add them under Tables.</p>');
+
+      // the buttons follow the select, never the other way round, so a held order being restored
+      // or a cart being cleared lights up the right one without this having to know about either
+      function paint() {
+        const id = sel.value;
+        const dineIn = !!id;
+        box.querySelectorAll('[data-ot]').forEach((b) => b.classList.toggle('on', (b.dataset.ot === 'in') === dineIn));
+        const panel = box.querySelector('.ot-wrap, .ot-none');
+        if (panel) panel.hidden = !dineIn;
+        box.querySelectorAll('[data-ot-table]').forEach((b) => b.classList.toggle('on', b.dataset.otTable === id));
+      }
+
+      box.addEventListener('click', (e) => {
+        const t = e.target.closest('[data-ot-table]');
+        if (t) { sel.value = t.dataset.otTable; sel.dispatchEvent(new Event('change')); return; }
+        const b = e.target.closest('[data-ot]');
+        if (!b) return;
+        if (b.dataset.ot === 'away') { sel.value = ''; }
+        else if (!sel.value) {
+          // Dine-in with nothing picked yet: open the list, don't guess a table for them
+          const first = box.querySelector('[data-ot-table]');
+          if (!first) { const p = box.querySelector('.ot-none'); if (p) p.hidden = false; return; }
+          box.querySelectorAll('[data-ot]').forEach((x) => x.classList.toggle('on', x.dataset.ot === 'in'));
+          box.querySelector('.ot-wrap').hidden = false;
+          return;
+        }
+        sel.dispatchEvent(new Event('change'));
+      });
+
+      sel.addEventListener('change', paint);
+      paint();
+    }
+
     // Get restaurant_id from window or session
     let restaurantId = window.restaurant_id || '';
     if (!restaurantId) {
@@ -8543,9 +8611,11 @@ document.addEventListener("DOMContentLoaded", () => {
       if (result.success) {
         const tables = result.data || result.tables || [];
         if (selectPosTable) {
-          // Takeaway and Dine-in as two separate groups, with the tables sitting inside Dine-in
-          // rather than all run together in one flat list. Picking nothing is still Takeaway (the
-          // empty value is what decides it downstream), so the default stays one tap away.
+          // The dropdown stays, hidden, as the single source of truth: half the POS reads
+          // selectPosTable.value, and the chosen option's *text* is what gets printed on the bill
+          // and the KOT as the table. The buttons below only drive it.
+          //
+          // Grouped the same way the buttons are, so whichever one is in use they agree.
           //
           // Several areas get a group each ("Dine-in · Rooftop"), because "T1" on the ground floor
           // and "T1" on the roof are different tables and the waiter has to be able to tell.
@@ -8570,6 +8640,7 @@ document.addEventListener("DOMContentLoaded", () => {
               '</optgroup>';
           });
           selectPosTable.innerHTML = html;
+          renderOrderTypePicker(selectPosTable, byArea, many);
         }
       }
     } catch (error) {
@@ -9103,6 +9174,7 @@ document.addEventListener("DOMContentLoaded", () => {
           updateCartFn();
           if (selectPosTable) {
             selectPosTable.value = "";
+            selectPosTable.dispatchEvent(new Event("change"));   // the Takeaway / Dine-in buttons follow it
           }
         } else {
           const showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
@@ -9215,7 +9287,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (last.addons.length) last.cartKey += '_a' + last.addons.map(a => a.id).sort().join('-');
     });
     const sel = document.getElementById('selectPosTable');
-    if (sel) sel.value = d.table_id ? String(d.table_id) : '';
+    if (sel) { sel.value = d.table_id ? String(d.table_id) : ''; sel.dispatchEvent(new Event("change")); }
     updateCartFn();
     if (d.customer_id && window.rgPosCustomer && window.rgPosCustomer.load) window.rgPosCustomer.load(d.customer_id);
     closeHeldOrders();
@@ -9767,6 +9839,7 @@ document.addEventListener("DOMContentLoaded", () => {
         updateCartFn();
         if (selectPosTable) {
           selectPosTable.value = "";
+          selectPosTable.dispatchEvent(new Event("change"));   // the Takeaway / Dine-in buttons follow it
         }
         window._kotSentForCurrentOrder = false;
 

@@ -223,3 +223,28 @@
   #posPage .mobile-add-item-btn { background: #F97316; box-shadow: 0 10px 20px -10px rgba(249,115,22,.9); border-radius: 14px; font-weight: 800; }
   #posPage .mobile-add-item-btn:hover, #posPage .mobile-add-item-btn:active { background: #EA580C; }
 }
+
+/* ── Takeaway / Dine-in picker (the two buttons above the cart, script.js) ────────────────────
+   The <select> it drives is kept in the DOM but hidden: the POS reads its value, and the chosen
+   option's text is what prints on the bill and the KOT. */
+.ot-hidden { display: none !important; }
+.ot-pick { margin: 6px 0 2px; }
+.ot-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ot-b { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 0 10px; border: 1.5px solid #E5E7EB; border-radius: 12px; background: #fff; color: #374151; font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.ot-b .material-symbols-rounded { font-size: 20px; color: #9CA3AF; }
+.ot-b:hover { border-color: #FDBA74; }
+.ot-b.on { border-color: #F97316; background: #FFF7ED; color: #C2410C; box-shadow: 0 0 0 3px rgba(249,115,22,.14); }
+.ot-b.on .material-symbols-rounded { color: #F97316; }
+.ot-wrap[hidden], .ot-none[hidden] { display: none; }
+.ot-wrap { margin-top: 10px; }
+.ot-area { margin: 8px 0 5px; color: #6B7280; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.ot-area:first-child { margin-top: 0; }
+.ot-tables { display: flex; flex-wrap: wrap; gap: 7px; }
+.ot-t { min-width: 46px; min-height: 40px; padding: 0 11px; border: 1.5px solid #E5E7EB; border-radius: 11px; background: #fff; color: #111827; font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.ot-t:hover { border-color: #FDBA74; }
+.ot-t.on { border-color: #F97316; background: #F97316; color: #fff; box-shadow: 0 6px 14px -8px rgba(249,115,22,.9); }
+.ot-none { margin: 10px 0 0; color: #6B7280; font-size: .8rem; }
+@media (max-width: 480px) {
+  .ot-b { min-height: 44px; font-size: .86rem; }
+  .ot-t { min-height: 44px; }   /* a thumb needs 44px, and this is the screen people bill from */
+}
