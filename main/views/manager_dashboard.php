@@ -111,6 +111,14 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
         window.enableGst = <?php echo json_encode((bool)$enable_gst, JSON_HEX_TAG); ?>;
         window.taxName = <?php echo json_encode($tax_name, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE); ?>;
         window.taxPercent = <?php echo json_encode((float)$tax_percent, JSON_HEX_TAG); ?>;
+        <?php /* the rest of the bill rule — see the note in waiter_dashboard.php. Without these two
+                 the POS here billed "subtotal + tax on top" and the server refused every order with
+                 "Total mismatch". */
+        require_once __DIR__ . '/../db_connection.php';
+        require_once __DIR__ . '/../config/bill_rules.php';
+        $bill_rule = billRules(getConnection(), (string)$restaurant_id); ?>
+        window.pricesIncludeTax = <?php echo $bill_rule['inclusive'] ? 'true' : 'false'; ?>;
+        window.serviceChargePercent = <?php echo json_encode($bill_rule['service_percent']); ?>;
         window.restaurant_id = <?php echo json_encode($restaurant_id); ?>;
         window.STAFF = {
             role: <?php echo json_encode($roleLabel); ?>,

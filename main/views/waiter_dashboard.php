@@ -113,6 +113,19 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
         window.enableGst = <?php echo json_encode((bool)($enable_gst ?? 1), JSON_HEX_TAG); ?>;
         window.taxName = <?php echo json_encode($tax_name, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE); ?>;
         window.taxPercent = <?php echo json_encode((float)$tax_percent, JSON_HEX_TAG); ?>;
+        <?php
+        // The other half of the bill rule: whether the menu price already contains the tax, and the
+        // service charge. The owner dashboard has always sent these; this screen never did, so its
+        // POS worked the bill out as "subtotal + tax on top" with no service charge while the
+        // server used the restaurant's real rule — and pos_operations.php rejected every order with
+        // "Total mismatch: total does not match subtotal + tax". Nothing could be billed from here
+        // at any restaurant with inclusive pricing or a service charge.
+        require_once __DIR__ . '/../db_connection.php';
+        require_once __DIR__ . '/../config/bill_rules.php';
+        $bill_rule = billRules(getConnection(), (string)$restaurant_id);
+        ?>
+        window.pricesIncludeTax = <?php echo $bill_rule['inclusive'] ? 'true' : 'false'; ?>;
+        window.serviceChargePercent = <?php echo json_encode($bill_rule['service_percent']); ?>;
         const waiterCurrencySymbol = window.globalCurrencySymbol || '₹';
         window.STAFF = {
             role: 'Waiter',
