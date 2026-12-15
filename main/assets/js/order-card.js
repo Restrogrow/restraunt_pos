@@ -140,8 +140,15 @@
     round += '<button type="button" class="o2-rb" title="Print" aria-label="Print" onclick="printOrder(' + id + ')">' + ic('print') + '</button>';
     round += '<button type="button" class="o2-rb" title="Details" aria-label="Details" onclick="showFullOrderDetails(' + id + ')">' + ic('visibility') + '</button>';
     var ps = o.payment_status || 'Pending';
-    // Update payment: method (Cash, UPI, Card...) and paid / part paid / refunded, in a modal
-    if (st !== 'Pending' && !(stopped && ps === 'Pending') && ps !== 'Refunded') round += '<button type="button" class="o2-rb o2-paid" title="Update payment" aria-label="Update payment" onclick="rgUpdatePayment(' + id + ')">' + ic('payments') + '</button>';
+    // Update payment: method (Cash, UPI, Card...) and paid / part paid / refunded, in a modal.
+    //
+    // Offered on a Pending order too. It used to be hidden until the order was accepted, on the
+    // reasoning that you accept first and take money after — but money does not wait for that. An
+    // online or UPI order arrives already paid and still Pending, a customer at the counter pays
+    // before anyone has touched the tablet, and a payment entered by mistake needs correcting. The
+    // server has always allowed it; only the button was missing, which left no way at all to fix a
+    // Pending order's payment.
+    if (!(stopped && ps === 'Pending') && ps !== 'Refunded') round += '<button type="button" class="o2-rb o2-paid" title="Update payment" aria-label="Update payment" onclick="rgUpdatePayment(' + id + ')">' + ic('payments') + '</button>';
     if (!stopped && !done && st !== 'Pending') round += '<button type="button" class="o2-rb o2-cancel" title="Cancel order" aria-label="Cancel order" onclick="updateOrderStatus(' + id + ', \'Cancelled\')">' + ic('block') + '</button>';
     // Off the books altogether — a test order, a mistake, an obvious prank. Cancel keeps the order
     // on the list as a record that someone really placed it; this is for the ones that should never
@@ -207,7 +214,8 @@
     var small = '<button type="button" class="oc-sbtn" onclick="showFullOrderDetails(' + id + ')">' + ic('visibility') + 'Details</button>' +
       '<button type="button" class="oc-sbtn" onclick="printOrder(' + id + ')">' + ic('print') + 'Print</button>';
     var ps = o.payment_status || 'Pending';
-    if (ps !== 'Paid' && ps !== 'Refunded' && !stopped && st !== 'Pending') small += '<button type="button" class="oc-sbtn oc-paid" onclick="markOrderPaid(' + id + ', this)">' + ic('payments') + 'Mark paid</button>';
+    // Pending included, for the same reason as the Update payment button above
+    if (ps !== 'Paid' && ps !== 'Refunded' && !stopped) small += '<button type="button" class="oc-sbtn oc-paid" onclick="markOrderPaid(' + id + ', this)">' + ic('payments') + 'Mark paid</button>';
     if (online && window.whatsappEnabled && window.whatsappPhone) {
       var txt = (st === 'Pending' ? 'New ' : '') + 'Order #' + (o.order_number || id) + '\nCustomer: ' + (o.customer_name || '') + '\nPhone: ' + (o.customer_phone || '') + '\nType: ' + type + '\nTotal: ' + money(o.total);
       small += '<a class="oc-sbtn oc-wa" target="_blank" rel="noopener" href="https://wa.me/' + esc(waNum(window.whatsappPhone)) + '?text=' + encodeURIComponent(txt) + '">' + ic('chat') + 'WhatsApp</a>';
