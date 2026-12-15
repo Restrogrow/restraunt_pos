@@ -3661,10 +3661,19 @@ select:focus {
     padding-bottom: 5rem; /* Space for sticky button */
   }
   
+  /* On a phone the two columns become two stacked blocks, and the dish grid is much the taller of
+     the two — so the order, the totals and the buttons sat a whole menu's worth of scrolling below
+     the fold. The cart goes first instead: open the POS and the bill is right there. The grid is
+     not hidden, only moved under it, and dishes can be added without reaching it at all through the
+     floating "Add item" button and its picker (mobileAddItemModal). */
+  .pos-cart-section {
+    order: -1;
+  }
+
   .pos-menu-section {
     padding: 1rem;
   }
-  
+
   /* Mobile Add Item Button */
   .mobile-add-item-btn {
     position: fixed;

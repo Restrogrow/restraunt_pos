@@ -2982,21 +2982,6 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
 .ps-row .ps-types { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .ps-row .ps-types::-webkit-scrollbar { display: none; }
 
-/* ═══ POS on phones: bottom bar and bill summary in the POS colours (green Pay, white Hold, dark KOT, orange Add) ═══ */
-@media (max-width: 768px) {
-  #posPage .mobile-pos-bottom-actions { gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #EEF0F3; box-shadow: 0 -8px 24px -14px rgba(17,24,39,.35); }
-  #posPage .mobile-pos-btn { height: 50px; padding: 0 12px; border-radius: 14px; font-weight: 800; font-size: .92rem; }
-  #posPage .mobile-pos-btn-bill { background: #16a34a; color: #fff; border: 0; box-shadow: 0 10px 20px -12px rgba(22,163,74,.8); }
-  #posPage .mobile-pos-btn-bill:active { background: #15803d; }
-  #posPage .mobile-pos-btn-hold { background: #fff; color: #374151; border: 1.5px solid #E5E7EB; }
-  #posPage .mobile-pos-btn-hold:active { background: #F9FAFB; }
-  #posPage .mobile-pos-btn-kot { background: #111827; color: #fff; border: 0; }
-  #posPage .mobile-pos-btn-kot:active { background: #000; }
-  #posPage .mobile-pos-btn:disabled { opacity: .6; }
-  #posPage .mobile-bill-summary-card { border: 1px solid #EEF0F3; border-radius: 16px; background: #fff; box-shadow: 0 10px 24px -16px rgba(17,24,39,.45); }
-  #posPage .mobile-add-item-btn { background: #F97316; box-shadow: 0 10px 20px -10px rgba(249,115,22,.9); border-radius: 14px; font-weight: 800; }
-  #posPage .mobile-add-item-btn:hover, #posPage .mobile-add-item-btn:active { background: #EA580C; }
-}
 
 /* ── POS offline billing and sync (assets/js/pos-offline.js) ── */
 #posPage .page-header.po-head { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 12px; }
