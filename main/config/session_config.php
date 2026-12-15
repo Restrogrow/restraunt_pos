@@ -160,6 +160,7 @@ function destroySession() {
  */
 function resetLoginIdentity() {
     foreach (['user_id', 'staff_id', 'branch_admin_id', 'username', 'email', 'restaurant_id', 'restaurant_name', 'user_type', 'role',
+              'custom_permissions',   // a Custom member's ticked screens: never carry them to the next login
               'linked_restaurants', 'currency_symbol', 'timezone', 'tax_percent', 'tax_name', 'enable_gst', 'country', 'phonepe_mode',
               'seo_sc_state', 'seo_sc_state_rid', 'gbp_state', 'gbp_state_rid', 'auto_login_token', 'auto_login_restaurant_id',
               'pending_payment_link_id', '_acct_checked_at', '_acct_pw'] as $k) {

@@ -194,19 +194,35 @@ if (!function_exists('rgCustomPermissions')) {
         // createDatabaseConnection() then finds nothing to work with — the connection fails with
         // "after  attempts" and no attempt is ever made. Every page that checks a permission has
         // already loaded it at the top of the file, so use it only if it is there.
-        if (!function_exists('getConnection')) return $cache = [PERMISSION_VIEW_DASHBOARD];
+        //
+        // The list the login put on the session (admin/auth.php). Almost every API checks its
+        // permission *before* it loads db_connection.php, so most of the time there is no database
+        // here to ask — and answering "dashboard only" then refused everything and showed the
+        // member "Session expired" on a live session. Neither of these fallbacks is cached, so the
+        // first caller that does have a database still gets the real answer.
+        $fromSession = isset($_SESSION['custom_permissions']) && is_array($_SESSION['custom_permissions'])
+            ? rgExpandPermissions($_SESSION['custom_permissions'])
+            : null;
+
+        if (!function_exists('getConnection')) return $fromSession ?? [PERMISSION_VIEW_DASHBOARD];
         try {
             $conn = getConnection();
             $st = $conn->prepare('SELECT permissions FROM staff WHERE id = ? AND restaurant_id = ? LIMIT 1');
             $st->execute([$staffId, $_SESSION['restaurant_id'] ?? '']);
             $raw = $st->fetchColumn();
             $list = $raw ? json_decode((string)$raw, true) : [];
-            return $cache = rgExpandPermissions(is_array($list) ? $list : []);
+            $list = is_array($list) ? $list : [];
+            // The database is the authority wherever it is loaded; keep the session copy in step.
+            // A change the owner makes therefore reaches the member on their next page load that
+            // opens the database (the dashboard does), not on the API call right after it.
+            $_SESSION['custom_permissions'] = array_values($list);
+            return $cache = rgExpandPermissions($list);
         } catch (Throwable $e) {
             error_log('rgCustomPermissions: ' . $e->getMessage());
-            // Can't read the list: give them the dashboard shell and nothing else, rather than
-            // everything. A failure here must never hand out more than the owner chose.
-            return $cache = [PERMISSION_VIEW_DASHBOARD];
+            // Can't read the list: fall back to what the login recorded, and failing that the
+            // dashboard shell and nothing else. A failure here must never hand out more than the
+            // owner chose, and must not be cached — one hiccup should not lock them out of a page.
+            return $fromSession ?? [PERMISSION_VIEW_DASHBOARD];
         }
     }
 }

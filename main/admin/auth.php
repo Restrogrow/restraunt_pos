@@ -473,7 +473,24 @@ function handleLogin() {
         $_SESSION['restaurant_name'] = $staff['restaurant_name'] ?? 'Restaurant';
         $_SESSION['user_type'] = 'staff';
         $_SESSION['role'] = $staff['role'];
-        
+
+        // A Custom member's ticked screens, kept on the session.
+        //
+        // Every API checks its permission before it loads db_connection.php, and
+        // rgCustomPermissions() cannot load that file itself — getConnection() reads globals, and a
+        // require inside a function turns them into locals. So without this the check ran with no
+        // database to ask, fell back to "dashboard only" and refused everything else: the browser
+        // reported "Session expired. Please login again." on a session that was perfectly alive.
+        //
+        // The database stays the authority wherever it is already loaded: rgCustomPermissions()
+        // re-reads it there and refreshes this copy. In practice that means a change the owner
+        // makes lands the next time the member loads a page that opens the database — the
+        // dashboard does — and not on the API call right after it. Revoking has the same lag.
+        if (($staff['role'] ?? '') === 'Custom') {
+            $list = json_decode((string)($staff['permissions'] ?? ''), true);
+            $_SESSION['custom_permissions'] = is_array($list) ? array_values($list) : [];
+        }
+
         // Regenerate session ID after successful login for security
         regenerateSessionAfterLogin();
         require_once __DIR__ . '/../config/activity_log.php';

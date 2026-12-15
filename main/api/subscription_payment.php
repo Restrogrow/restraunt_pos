@@ -17,9 +17,21 @@ header('Content-Type: application/json');
 require_once __DIR__ . '/../db_connection.php';
 
 // Require login
-if (!isset($_SESSION['user_id']) || !isset($_SESSION['restaurant_id'])) {
+if (!isset($_SESSION['restaurant_id']) || (!isset($_SESSION['user_id']) && !isset($_SESSION['staff_id']))) {
     http_response_code(401);
     echo json_encode(['success' => false, 'message' => 'Please login first']);
+    exit();
+}
+
+// Billing is the owner's. Everything below works off users.id, which a staff session does not have.
+//
+// This used to answer 401 for them, and 401 means "you are not signed in" — the dashboard takes it
+// at its word and puts up "Session expired. Please login again." So a Custom member, who lands on
+// this same dashboard, was thrown out of a session that was perfectly alive. 403 says the true
+// thing: signed in, just not yours to see.
+if (!isset($_SESSION['user_id'])) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Only the owner can see or change the subscription.']);
     exit();
 }
 

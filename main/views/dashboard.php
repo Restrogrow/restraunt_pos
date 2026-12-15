@@ -478,6 +478,9 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     // Currency symbol loaded from server-side PHP (exactly like restaurant logo/name)
     // NO JavaScript updates needed - value is already correct in HTML from PHP
     window.globalCurrencySymbol = <?php echo json_encode($currency_symbol, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
+    // the owner (or a branch admin), as opposed to a staff member on this same dashboard — a
+    // Custom member lands here too, and the owner-only calls must not be made on their behalf
+    window.RG_IS_OWNER = <?php echo json_encode(!isset($_SESSION['staff_id'])); ?>;
     <?php echo countryJsGlobals(restaurantCountryInfo(getConnection(), $restaurant_id)); ?>
     <?php require_once __DIR__ . '/../config/bill_rules.php'; $bill_rule = billRules(getConnection(), (string)$restaurant_id); ?>
     window.pricesIncludeTax = <?php echo $bill_rule['inclusive'] ? 'true' : 'false'; ?>; window.serviceChargePercent = <?php echo json_encode($bill_rule['service_percent']); ?>;
@@ -9212,6 +9215,10 @@ async function simulatePaymentSuccess(transactionId) {
 
 // Check subscription status on page load
 async function checkSubscriptionOnLoad() {
+  // Owner only. A staff member cannot renew and has nothing to be told here, and asking anyway
+  // just produced a refusal on every page load — which is how a Custom member on this dashboard
+  // ended up seeing "Session expired".
+  if (!window.RG_IS_OWNER) return;
   try {
     const resp = await fetch('../api/subscription_payment.php?action=getStatus');
     const data = await resp.json();
@@ -9758,11 +9765,12 @@ window.testPushNotification = testPushNotification;
   <div class="no-card" id="noCard"></div>
 </div>
 
-<!-- ═══════════════════════════════════════════════════════════════
-     ERROR MONITOR — JavaScript Functions
-     ═══════════════════════════════════════════════════════════════ -->
-<script>
-
+<?php
+// An empty, unclosed <script> used to sit here under an "ERROR MONITOR" heading — the functions it
+// held were taken out at some point and its opening tag was left behind. A <script> cannot nest, so
+// everything after it, including the block below, became that tag's *text* and never ran: a Custom
+// member was shown the whole menu. Removed; nothing was inside it.
+?>
 <?php
 // ── Custom role: take the screens this person was not given off the menu ────────────────────────
 // The lock is requirePermission() inside each API; this is the menu, so they are not shown doors
