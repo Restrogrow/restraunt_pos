@@ -236,7 +236,13 @@
 .ot-b.on { border-color: #F97316; background: #FFF7ED; color: #C2410C; box-shadow: 0 0 0 3px rgba(249,115,22,.14); }
 .ot-b.on .material-symbols-rounded { color: #F97316; }
 .ot-wrap[hidden], .ot-none[hidden] { display: none; }
-.ot-wrap { margin-top: 10px; }
+.ot-wrap { margin-top: 10px; max-height: 190px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ot-chosen { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 9px 11px; border: 1.5px solid #FDBA74; border-radius: 12px; background: #FFF7ED; }
+.ot-chosen[hidden] { display: none; }
+.ot-chosen > .material-symbols-rounded { font-size: 19px; color: #F97316; }
+.ot-chosen b { flex: 1; min-width: 0; overflow: hidden; color: #9A3412; font-size: .88rem; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.ot-change { flex-shrink: 0; padding: 5px 11px; border: 1px solid #FDBA74; border-radius: 999px; background: #fff; color: #C2410C; font: inherit; font-size: .76rem; font-weight: 700; cursor: pointer; }
+.ot-change:hover { background: #FFEDD5; }
 .ot-area { margin: 8px 0 5px; color: #6B7280; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .ot-area:first-child { margin-top: 0; }
 .ot-tables { display: flex; flex-wrap: wrap; gap: 7px; }

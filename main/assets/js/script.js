@@ -8547,39 +8547,66 @@ document.addEventListener("DOMContentLoaded", () => {
           '<button type="button" class="ot-b" data-ot="away"><span class="material-symbols-rounded">shopping_bag</span>Takeaway</button>' +
           '<button type="button" class="ot-b" data-ot="in"><span class="material-symbols-rounded">restaurant</span>Dine-in</button>' +
         '</div>' +
+        '<div class="ot-chosen" hidden><span class="material-symbols-rounded">restaurant</span>' +
+          '<b data-ot-name></b><button type="button" class="ot-change" data-ot-open>Change</button></div>' +
         (tablesHtml
           ? '<div class="ot-wrap" hidden>' + tablesHtml + '</div>'
           : '<p class="ot-none" hidden>No tables set up yet — add them under Tables.</p>');
+
+      // The list is only open while a table is being chosen. Once one is picked it collapses to a
+      // single line ("Table T2 · Ground Floor — Change"), because fifteen chips across three areas
+      // push the totals and Pay off the bottom of a phone, and the table has already been answered.
+      let listOpen = false;
 
       // the buttons follow the select, never the other way round, so a held order being restored
       // or a cart being cleared lights up the right one without this having to know about either
       function paint() {
         const id = sel.value;
-        const dineIn = !!id;
+        const dineIn = !!id || listOpen;
         box.querySelectorAll('[data-ot]').forEach((b) => b.classList.toggle('on', (b.dataset.ot === 'in') === dineIn));
-        const panel = box.querySelector('.ot-wrap, .ot-none');
-        if (panel) panel.hidden = !dineIn;
         box.querySelectorAll('[data-ot-table]').forEach((b) => b.classList.toggle('on', b.dataset.otTable === id));
+
+        const chosen = box.querySelector('.ot-chosen');
+        const wrap = box.querySelector('.ot-wrap');
+        const none = box.querySelector('.ot-none');
+        const picked = id ? box.querySelector(`[data-ot-table="${CSS.escape(id)}"]`) : null;
+
+        if (chosen) {
+          chosen.hidden = !(id && !listOpen);
+          if (id) {
+            const opt = sel.options[sel.selectedIndex];
+            chosen.querySelector('[data-ot-name]').textContent =
+              picked ? (opt ? opt.text : picked.textContent.trim()) : (opt ? opt.text : '');
+          }
+        }
+        if (wrap) wrap.hidden = !(dineIn && (listOpen || !id));
+        if (none) none.hidden = !dineIn;
       }
 
       box.addEventListener('click', (e) => {
+        if (e.target.closest('[data-ot-open]')) { listOpen = true; paint(); return; }
         const t = e.target.closest('[data-ot-table]');
-        if (t) { sel.value = t.dataset.otTable; sel.dispatchEvent(new Event('change')); return; }
-        const b = e.target.closest('[data-ot]');
-        if (!b) return;
-        if (b.dataset.ot === 'away') { sel.value = ''; }
-        else if (!sel.value) {
-          // Dine-in with nothing picked yet: open the list, don't guess a table for them
-          const first = box.querySelector('[data-ot-table]');
-          if (!first) { const p = box.querySelector('.ot-none'); if (p) p.hidden = false; return; }
-          box.querySelectorAll('[data-ot]').forEach((x) => x.classList.toggle('on', x.dataset.ot === 'in'));
-          box.querySelector('.ot-wrap').hidden = false;
+        if (t) {
+          listOpen = false;                       // chosen: fold the list away again
+          sel.value = t.dataset.otTable;
+          sel.dispatchEvent(new Event('change'));
           return;
         }
-        sel.dispatchEvent(new Event('change'));
+        const b = e.target.closest('[data-ot]');
+        if (!b) return;
+        if (b.dataset.ot === 'away') {
+          listOpen = false;
+          sel.value = '';
+          sel.dispatchEvent(new Event('change'));
+          return;
+        }
+        // Dine-in: open the list to choose, never guess a table for them
+        listOpen = true;
+        paint();
       });
 
-      sel.addEventListener('change', paint);
+      // a reset or a restored order settles the list too, so it never reopens on its own
+      sel.addEventListener('change', () => { listOpen = false; paint(); });
       paint();
     }
 
