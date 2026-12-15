@@ -103,6 +103,8 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
     <?php require_once __DIR__ . '/../config/icon_font.php'; echo rgIconFontTags(); ?>
     <link rel="stylesheet" href="../assets/css/staff-ui.css?v=<?php echo $v('css/staff-ui.css'); ?>">
+    <?php /* POS modules (Add customer, add-ons, combos) - shared by the owner dashboard and the staff tills */ ?>
+    <link rel="stylesheet" href="../assets/css/pos-modules.css?v=<?php echo $v('css/pos-modules.css'); ?>">
 
     <script>
         window.globalCurrencySymbol = <?php echo json_encode($currency_symbol, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
@@ -283,7 +285,7 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
             <div class="st-head">
                 <div class="st-head-l"><span class="st-hello">Process orders and manage transactions</span><h1 id="posTitle">Point of sale</h1></div>
             </div>
-            <div class="st-pos">
+            <div class="st-pos" id="posPage">
                 <div class="pos-content">
                     <div class="pos-container">
                         <!-- Left Side - Menu Items -->

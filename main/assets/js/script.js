@@ -8543,10 +8543,33 @@ document.addEventListener("DOMContentLoaded", () => {
       if (result.success) {
         const tables = result.data || result.tables || [];
         if (selectPosTable) {
-          selectPosTable.innerHTML = '<option value="">Takeaway</option>' + 
-            tables.map(table => 
-              `<option value="${table.id}">${escapeHtml(table.table_number)} - ${escapeHtml(table.area_name)}</option>`
-            ).join('');
+          // Takeaway and Dine-in as two separate groups, with the tables sitting inside Dine-in
+          // rather than all run together in one flat list. Picking nothing is still Takeaway (the
+          // empty value is what decides it downstream), so the default stays one tap away.
+          //
+          // Several areas get a group each ("Dine-in · Rooftop"), because "T1" on the ground floor
+          // and "T1" on the roof are different tables and the waiter has to be able to tell.
+          const byArea = new Map();
+          tables.forEach((t) => {
+            const area = (t.area_name || '').trim() || 'Dine-in';
+            if (!byArea.has(area)) byArea.set(area, []);
+            byArea.get(area).push(t);
+          });
+          const many = byArea.size > 1;
+          // The option's own text is what lands on the bill and the KOT as the table, so it stays
+          // just the table (plus its area when there is more than one). Seat count goes in the
+          // tooltip, where it helps the person choosing without turning up on a customer's bill.
+          let html = '<optgroup label="Takeaway"><option value="">Takeaway / Walk-in</option></optgroup>';
+          byArea.forEach((list, area) => {
+            html += `<optgroup label="${escapeHtml(many ? 'Dine-in · ' + area : 'Dine-in')}">` +
+              list.map((t) => {
+                const seats = +t.capacity > 0 ? ` title="${+t.capacity} seats"` : '';
+                const text = many ? `${t.table_number} · ${area}` : `${t.table_number}`;
+                return `<option value="${t.id}"${seats}>${escapeHtml(text)}</option>`;
+              }).join('') +
+              '</optgroup>';
+          });
+          selectPosTable.innerHTML = html;
         }
       }
     } catch (error) {
