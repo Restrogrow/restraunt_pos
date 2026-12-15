@@ -24,7 +24,8 @@ import TabBar from './components/TabBar';
 import OrderAlertWatcher from './components/OrderAlertWatcher';
 import OrderWatchBridge from './components/OrderWatchBridge';
 import WebAudioUnlockBanner from './components/WebAudioUnlockBanner';
-import WaiterCallWatcher from './components/WaiterCallWatcher';
+import ConnectionBanner from './components/ConnectionBanner';
+import LiveFeed from './components/LiveFeed';
 import { FeedbackHost } from './components/ui/Feedback';
 import { CONTENT_MAX } from './hooks/useLayout';
 import { getBiometricLockEnabled } from './config/biometricSettings';
@@ -53,8 +54,11 @@ import ReportsScreen from './screens/ReportsScreen';
 import LoyaltyScreen from './screens/LoyaltyScreen';
 import SettingsScreen, { SettingsSectionScreen } from './screens/SettingsScreen';
 import LogsScreen from './screens/LogsScreen';
+import ShiftHomeScreen from './screens/ShiftHomeScreen';
+import RiderHomeScreen from './screens/RiderHomeScreen';
 
 import { useAccess, withAccess } from './utils/access';
+import { makesTickets, staffRole } from './utils/roles';
 
 // sections Super Admin can switch off (utils/access.js): a locked page instead of the screen
 const Gated = {
@@ -240,21 +244,69 @@ function MenuStack() {
   );
 }
 
-// "More": everything beyond the four everyday tabs, one tap from a tidy grid.
-function MoreStack() {
+// ── One app, every role ────────────────────────────────────────────────────────────────────────
+// The staff app was a second build of this one — the same twenty screens, five of them byte for
+// byte identical, with its own package name, its own Play listing and its own release to remember.
+// The only thing it really added was knowing who had logged in, and that now lives in
+// utils/roles.js. One app serves the owner and every member of their team.
+//
+// Which screens a role gets, as bottom tabs and inside More. A screen that role's login cannot use
+// — the server would refuse it anyway — is not shown at all, rather than opening onto an error.
+const LAYOUT = {
+  manager:   { tabs: ['Home', 'Orders', 'POS', 'Menu', 'More'],
+               more: ['Kitchen', 'Tables', 'WaiterCalls', 'Reservations', 'Rooms', 'Customers', 'Riders', 'Reports', 'Loyalty', 'Logs'] },
+  waiter:    { tabs: ['Home', 'Tables', 'POS', 'Orders', 'More'],
+               more: ['Kitchen', 'WaiterCalls', 'Reservations', 'Customers'] },
+  chef:      { tabs: ['Home', 'Kitchen', 'Orders', 'More'], more: ['Tables'] },
+  bartender: { tabs: ['Home', 'Kitchen', 'Orders', 'More'], more: ['Tables'] },
+  cashier:   { tabs: ['Home', 'Orders', 'POS', 'Tables', 'More'],
+               more: ['Kitchen', 'WaiterCalls', 'Reservations', 'Customers', 'Riders'] },
+  rider:     { tabs: ['Home', 'More'], more: [] },
+};
+
+// Home is the one tab whose screen differs by role: the manager's is the sales dashboard, a rider's
+// is their run sheet, everyone else's is their shift.
+const HOME_FOR = {
+  manager: HomeScreen,
+  rider: RiderHomeScreen,
+  waiter: ShiftHomeScreen,
+  chef: ShiftHomeScreen,
+  bartender: ShiftHomeScreen,
+  cashier: ShiftHomeScreen,
+};
+
+const TABS = {
+  Orders: OrdersStack,
+  Menu: MenuStack,
+  POS: Gated.POS,
+  Tables: Gated.Tables,
+  Kitchen: Gated.Kitchen,
+};
+
+const MORE_SCREENS = {
+  Kitchen: Gated.Kitchen,
+  Tables: Gated.Tables,
+  WaiterCalls: Gated.WaiterCalls,
+  Reservations: Gated.Reservations,
+  Rooms: Gated.Rooms,
+  Customers: Gated.Customers,
+  Reports: Gated.Reports,
+  Loyalty: Gated.Loyalty,
+  Riders: Gated.Riders,
+  Logs: LogsScreen,
+};
+
+// "More": everything beyond the everyday tabs, one tap from a tidy grid.
+function MoreStack({ route }) {
+  const pages = (LAYOUT[route?.params?.role] || LAYOUT.manager).more;
   return (
     <MoreStackNav.Navigator screenOptions={stackOptions}>
       <MoreStackNav.Screen name="MoreHome" component={MoreScreen} />
-      <MoreStackNav.Screen name="Kitchen" component={Gated.Kitchen} />
-      <MoreStackNav.Screen name="Tables" component={Gated.Tables} />
-      <MoreStackNav.Screen name="WaiterCalls" component={Gated.WaiterCalls} />
-      <MoreStackNav.Screen name="Reservations" component={Gated.Reservations} />
-      <MoreStackNav.Screen name="Rooms" component={Gated.Rooms} />
-      <MoreStackNav.Screen name="Customers" component={Gated.Customers} />
-      <MoreStackNav.Screen name="Reports" component={Gated.Reports} />
-      <MoreStackNav.Screen name="Loyalty" component={Gated.Loyalty} />
-      <MoreStackNav.Screen name="Logs" component={LogsScreen} />
-      <MoreStackNav.Screen name="Riders" component={Gated.Riders} />
+      {pages.map((name) => (
+        <MoreStackNav.Screen key={name} name={name} component={MORE_SCREENS[name]} />
+      ))}
+      {/* Settings is registered for every role — staff need the printer, the alert sounds and
+          their own password. It hides the restaurant's own settings from them itself. */}
       <MoreStackNav.Screen name="Settings" component={SettingsScreen} />
       <MoreStackNav.Screen name="SettingsSection" component={SettingsSectionScreen} />
     </MoreStackNav.Navigator>
@@ -410,6 +462,7 @@ const lockStyles = StyleSheet.create({
 function RootNavigator() {
   const { user, checkingSession } = useAuth();
   const canSee = useAccess();
+  const role = staffRole(user); // owners/branch admins come back as 'manager'
   const { locked, checking: checkingLock, retry, retrying } = useAppLock(!checkingSession && !!user);
   const signedIn = !checkingSession && !!user;
   const [welcomeSeen, setWelcomeSeen] = useState(null);
@@ -441,15 +494,20 @@ function RootNavigator() {
     return <LoginScreen />;
   }
 
-  // Mounted as soon as there's a logged-in user — independent of which tab
-  // is open or whether the fingerprint lock screen is up — so a new order
-  // still beeps no matter where in the app you are.
+  // Mounted as soon as there's a logged-in user — independent of which tab is open or whether the
+  // fingerprint lock screen is up — so what this role must not miss still beeps wherever they are:
+  //   chef: new kitchen tickets · bartender: new bar tickets · waiter: online orders, waiter calls,
+  //   food ready · manager/cashier: orders and calls. A rider only has their own deliveries.
   return (
     <>
-      <OrderAlertWatcher />
-      <OrderWatchBridge />
-      <WaiterCallWatcher />
-      <WebAudioUnlockBanner />
+      {/* Both watch website orders coming in, so only the roles that take them get them — a chef,
+          a bartender and a rider would just carry a background service and a notification for
+          work that isn't theirs. */}
+      {!makesTickets(role) && role !== 'rider' ? <OrderAlertWatcher /> : null}
+      {!makesTickets(role) && role !== 'rider' ? <OrderWatchBridge /> : null}
+      {role !== 'rider' ? <LiveFeed role={role} /> : null}
+      {role !== 'rider' ? <WebAudioUnlockBanner /> : null}
+      <ConnectionBanner />
       {checkingLock ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -465,18 +523,22 @@ function RootNavigator() {
             accessibilityElementsHidden={locked}
           >
             <Tab.Navigator
-              key={(user.access_off || []).join(',')}
+              // remount when the role changes too: the tab list itself is different per role
+              key={role + '|' + (user.access_off || []).join(',')}
               tabBar={(props) => <TabBar {...props} />}
               screenOptions={{
                 headerShown: false,
                 sceneStyle: { backgroundColor: colors.bg },
               }}
             >
-              <Tab.Screen name="Home" component={HomeScreen} />
-              <Tab.Screen name="Orders" component={OrdersStack} />
-              {canSee('POS') ? <Tab.Screen name="POS" component={Gated.POS} /> : null}
-              <Tab.Screen name="Menu" component={MenuStack} />
-              <Tab.Screen name="More" component={MoreStack} />
+              {LAYOUT[role].tabs.filter(canSee).map((name) => (
+                <Tab.Screen
+                  key={name}
+                  name={name}
+                  component={name === 'Home' ? HOME_FOR[role] : name === 'More' ? MoreStack : TABS[name]}
+                  initialParams={name === 'More' ? { role } : undefined}
+                />
+              ))}
             </Tab.Navigator>
           </View>
           {locked ? <LockScreen onRetry={retry} retrying={retrying} /> : null}

@@ -1,27 +1,37 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import { useFocusEffect } from '@react-navigation/native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, LayoutAnimation, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import ScreenHeader from '../components/ScreenHeader';
+import SoundToggle from '../components/SoundToggle';
+import { backIfStacked } from '../utils/nav';
 import { EmptyState, ErrorState, LoadingState } from '../components/ScreenState';
 import { feedback } from '../components/ui/Feedback';
 import FadeIn from '../components/ui/FadeIn';
 import PressableScale from '../components/ui/PressableScale';
-import { apiGet, apiPostForm } from '../config/api';
+import { apiPostForm } from '../config/api';
 import { getKitchenStation, setKitchenStation } from '../config/kitchenSettings';
-import { useApiData } from '../hooks/useApiData';
+import { useAuth } from '../context/AuthContext';
 import { useLayout } from '../hooks/useLayout';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { durationLabel, minutesSince, realName } from '../utils/format';
+import { refreshLive, useLive } from '../utils/liveStore';
+import { staffRole } from '../utils/roles';
+import { moveKot } from '../utils/staffActions';
+
+const KEEP_AWAKE_TAG = 'kitchen';
 
 const STAGES = [
   { key: 'Pending', label: 'New', icon: 'receipt-outline', next: 'Preparing', action: 'Start cooking', barAction: 'Start making', actionIcon: 'flame' },
-  { key: 'Preparing', label: 'Cooking', icon: 'flame-outline', next: 'Ready', action: 'Ready', actionIcon: 'checkmark-done' },
+  { key: 'Preparing', label: 'Cooking', barLabel: 'Making', icon: 'flame-outline', next: 'Ready', action: 'Ready', actionIcon: 'checkmark-done' },
   { key: 'Ready', label: 'Ready', icon: 'checkmark-done-outline', next: 'Completed', action: 'Picked up', actionIcon: 'checkmark-circle' },
 ];
 const STALE_MIN = 6 * 60;
 // Drinks made at the bar come as their own tickets (BOT, station 'bar'). The filter and the
-// KOT / BOT labels show only for a restaurant that has a bar (get_kot's has_bar).
+// KOT / BOT labels show only for a restaurant that has a bar (get_kot's has_bar). A bartender
+// gets only bar tickets from the server, so this page is the bar for them, with no filter.
 const STATIONS = [
   { key: 'all', label: 'All' },
   { key: 'kitchen', label: 'Kitchen', icon: 'restaurant-outline' },
@@ -37,10 +47,16 @@ function ageTone(min) {
 
 // Kitchen display: every open ticket as a big readable card, moved along New → Cooking →
 // Ready with one tap. Timers turn amber at 15 min and red at 30.
-export default function KitchenScreen({ navigation }) {
+export default function KitchenScreen({ navigation, route }) {
   const tabBarHeight = useBottomTabBarHeight();
   const { gutter, columns, contentWidth } = useLayout();
-  const [stage, setStage] = useState('Pending');
+  const { user } = useAuth();
+  const bartender = staffRole(user) === 'bartender';
+  const [stage, setStage] = useState(route?.params?.stage || 'Pending');
+  // Home's shortcuts open a given column (New / Cooking / Ready)
+  useEffect(() => {
+    if (route?.params?.stage) setStage(route.params.stage);
+  }, [route?.params?.stage, route?.params?.at]);
   const [busy, setBusy] = useState(null);
   const [now, setNow] = useState(Date.now());
   // All / Kitchen / Bar, remembered on this device (a phone at the bar stays on Bar)
@@ -59,11 +75,43 @@ export default function KitchenScreen({ navigation }) {
     return () => clearInterval(id);
   }, []);
 
-  const fetcher = useCallback(() => apiGet('/api/get_kot.php'), []);
-  const { data, loading, refreshing, error, refresh, setData, reload } = useApiData(fetcher, { pollInterval: 10000, cacheKey: 'kitchen', refetchOnFocus: true });
-  const kots = data?.kots || [];
-  const hasBar = !!data?.has_bar || kots.some(isBar);
-  const shown = useMemo(() => (hasBar && station !== 'all' ? kots.filter((k) => (isBar(k) ? 'bar' : 'kitchen') === station) : kots), [kots, hasBar, station]);
+  // the app-wide live feed (LiveFeed keeps it fresh), so a ticket moved on Home or another
+  // phone shows here within seconds
+  const live = useLive();
+  const kots = live.kots;
+  const data = live.loaded ? live : null;
+  const loading = !live.loaded;
+  const error = !live.loaded && !live.online ? "Can't reach the server — check your internet connection and try again." : '';
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await refreshLive();
+    setRefreshing(false);
+  }, []);
+  const reload = refreshLive;
+  const hasBar = bartender || !!live.hasBar || kots.some(isBar);
+  const shown = useMemo(
+    () => (bartender ? kots.filter(isBar) : hasBar && station !== 'all' ? kots.filter((k) => (isBar(k) ? 'bar' : 'kitchen') === station) : kots),
+    [kots, hasBar, station, bartender]
+  );
+  // only drinks on screen: "to make", not "to cook"
+  const atBar = bartender || (hasBar && station === 'bar');
+
+  // A kitchen tablet sits on the counter showing tickets: keep its screen on while this page is
+  // open, and catch up the moment it is opened.
+  useFocusEffect(
+    useCallback(() => {
+      refreshLive();
+      activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+      return () => {
+        try {
+          deactivateKeepAwake(KEEP_AWAKE_TAG);
+        } catch (e) {
+          // not supported here (some browsers) — nothing to undo
+        }
+      };
+    }, [])
+  );
 
   const counts = useMemo(() => {
     const c = { Pending: 0, Preparing: 0, Ready: 0 };
@@ -81,18 +129,8 @@ export default function KitchenScreen({ navigation }) {
 
   const move = async (kot, to) => {
     setBusy(kot.id);
-    try {
-      const res = await apiPostForm('/controllers/kot_operations.php', { action: 'update_kot_status', kotId: kot.id, status: to });
-      if (!res.success) throw new Error(res.message || 'Could not update the ticket');
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setData((prev) => (prev ? { ...prev, kots: (prev.kots || []).map((k) => (k.id === kot.id ? { ...k, kot_status: to } : k)).filter((k) => k.kot_status !== 'Completed') } : prev));
-      feedback.success(to === 'Completed' ? 'Ticket closed' : `Ticket ${to === 'Preparing' ? (isBar(kot) ? 'being made' : 'cooking') : 'ready'}`);
-      reload('background');
-    } catch (e) {
-      feedback.errorFrom(e, 'Could not update the ticket');
-    } finally {
-      setBusy(null);
-    }
+    await moveKot(kot, to);
+    setBusy(null);
   };
 
   const closeStale = async () => {
@@ -113,7 +151,8 @@ export default function KitchenScreen({ navigation }) {
     }
     if (failed) feedback.error(`${failed} ticket${failed > 1 ? 's' : ''} could not be closed`);
     else feedback.success('Old tickets closed');
-    reload('background');
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    reload();
   };
 
   const cols = columns(300, 3);
@@ -172,7 +211,7 @@ export default function KitchenScreen({ navigation }) {
           ) : null}
           <PressableScale style={[styles.go, stage === 'Ready' && { backgroundColor: colors.ink }]} onPress={() => move(k, cur.next)} disabled={busy === k.id} feedback="press">
             <Ionicons name={cur.actionIcon} size={17} color="#fff" />
-            <Text style={styles.goText}>{busy === k.id ? 'Saving…' : (bar && cur.barAction) || cur.action}</Text>
+            <Text style={styles.goText}>{busy === k.id ? 'Saving…' : ((bar || bartender) && cur.barAction) || cur.action}</Text>
           </PressableScale>
         </View>
       </FadeIn>
@@ -181,14 +220,28 @@ export default function KitchenScreen({ navigation }) {
 
   return (
     <View style={styles.fill}>
-      <ScreenHeader eyebrow="Kitchen display" title="Kitchen" onBack={() => navigation.goBack()} />
+      <ScreenHeader
+        eyebrow={counts.Pending + counts.Preparing ? `${counts.Pending + counts.Preparing} to ${atBar ? 'make' : 'cook'} · ${counts.Ready} ready` : bartender ? 'Bar orders' : 'Kitchen display'}
+        title={bartender ? 'Bar' : 'Kitchen'}
+        onBack={backIfStacked(navigation)}
+        right={<SoundToggle />}
+      />
       <View style={[styles.stages, { marginHorizontal: gutter }, shadow.sm]}>
         {STAGES.map((s) => {
           const on = s.key === stage;
           return (
-            <PressableScale key={s.key} feedback="select" style={[styles.stage, on && styles.stageOn]} onPress={() => setStage(s.key)}>
+            <PressableScale
+              key={s.key}
+              feedback="select"
+              style={[styles.stage, on && styles.stageOn]}
+              onPress={() => {
+                LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity'));
+                setStage(s.key);
+              }}
+              accessibilityLabel={`${(bartender && s.barLabel) || s.label}, ${counts[s.key]} tickets`}
+            >
               <Ionicons name={s.icon} size={16} color={on ? '#fff' : colors.inkSoft} />
-              <Text style={[styles.stageText, on && { color: '#fff' }]}>{s.label}</Text>
+              <Text style={[styles.stageText, on && { color: '#fff' }]}>{(bartender && s.barLabel) || s.label}</Text>
               <View style={[styles.stageCount, on && { backgroundColor: 'rgba(255,255,255,0.25)' }]}>
                 <Text style={[styles.stageCountText, on && { color: '#fff' }]}>{counts[s.key]}</Text>
               </View>
@@ -197,7 +250,7 @@ export default function KitchenScreen({ navigation }) {
         })}
       </View>
 
-      {hasBar ? (
+      {hasBar && !bartender ? (
         <View style={[styles.stations, { marginHorizontal: gutter }]}>
           {STATIONS.map((s) => {
             const on = s.key === station;
@@ -237,7 +290,7 @@ export default function KitchenScreen({ navigation }) {
           ListEmptyComponent={
             <EmptyState
               icon={cur.icon}
-              title={stage === 'Pending' ? 'No new tickets' : stage === 'Preparing' ? (hasBar && station === 'bar' ? 'Nothing being made' : 'Nothing cooking') : 'Nothing waiting to go out'}
+              title={stage === 'Pending' ? 'No new tickets' : stage === 'Preparing' ? (atBar ? 'Nothing being made' : 'Nothing cooking') : 'Nothing waiting to go out'}
               subtitle="Tickets from the POS and accepted orders show up here by themselves."
             />
           }

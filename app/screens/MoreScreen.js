@@ -12,6 +12,8 @@ import { useLayout } from '../hooks/useLayout';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { useAccess } from '../utils/access';
 import { useLiveCounts } from '../utils/liveCounts';
+import { hasScreen } from '../utils/nav';
+import { ROLE_INFO, staffRole } from '../utils/roles';
 
 const OWNER_ROLES = ['admin', 'administrator', 'manager', 'branch admin'];
 
@@ -19,47 +21,57 @@ export default function MoreScreen({ navigation }) {
   const { user, logout } = useAuth();
   const tabBarHeight = useBottomTabBarHeight();
   const { gutter, columns, contentWidth } = useLayout();
-  const { calls } = useLiveCounts();
+  const { calls, kitchenNew } = useLiveCounts();
   const canSee = useAccess();
   const isOwnerish =
     OWNER_ROLES.includes(String(user?.role || '').toLowerCase()) || ['admin', 'branch_admin'].includes(String(user?.user_type || ''));
+  const role = staffRole(user);
+  const isManager = role === 'manager';
+
+  const tile = {
+    Kitchen: { key: 'Kitchen', icon: 'flame', label: 'Kitchen', sub: kitchenNew ? `${kitchenNew} new` : 'Tickets to cook', tint: colors.primary, bg: colors.primaryLight, badge: kitchenNew },
+    Tables: { key: 'Tables', icon: 'grid', label: 'Tables', sub: 'Live floor', tint: colors.success, bg: colors.successBg },
+    WaiterCalls: { key: 'WaiterCalls', icon: 'hand-left', label: 'Waiter calls', sub: calls ? `${calls} waiting` : 'From table QR', tint: colors.warning, bg: colors.warningBg, badge: calls },
+    Reservations: { key: 'Reservations', icon: 'calendar', label: 'Bookings', sub: 'Reservations', tint: colors.purple, bg: colors.purpleBg },
+    // only for a place that actually lets rooms (users.enable_rooms, same switch as the website)
+    Rooms: { key: 'Rooms', icon: 'bed', label: 'Rooms', sub: 'Stays, check-in', tint: colors.info, bg: colors.infoBg },
+    Customers: { key: 'Customers', icon: 'people', label: 'Customers', sub: 'Visits and spend', tint: colors.info, bg: colors.infoBg },
+    Riders: { key: 'Riders', icon: 'bicycle', label: 'Riders', sub: 'Deliveries, cash', tint: colors.warning, bg: colors.warningBg },
+    Loyalty: { key: 'Loyalty', icon: 'ribbon', label: 'Loyalty', sub: 'Points, offers', tint: colors.primary, bg: colors.primaryLight },
+    Reports: { key: 'Reports', icon: 'bar-chart', label: 'Reports', sub: 'Sales, top dishes', tint: colors.teal, bg: colors.tealBg },
+  };
+  // A page shows here only if this role's More stack actually registered it (App.js LAYOUT) and
+  // Super Admin hasn't switched the section off — a tile that opens onto "screen not handled" is
+  // worse than no tile. One that is already its own tab for this role isn't repeated.
+  const pick = (...keys) =>
+    keys.filter((k) => tile[k] && !hasScreen(navigation, k) && canSee(k) && navigation.getState().routeNames.includes(k)).map((k) => tile[k]);
 
   const groups = [
     {
-      title: 'Service',
-      items: [
-        { key: 'Kitchen', icon: 'flame', label: 'Kitchen', sub: 'Tickets to cook', tint: colors.primary, bg: colors.primaryLight },
-        { key: 'Tables', icon: 'grid', label: 'Tables', sub: 'Live floor', tint: colors.success, bg: colors.successBg },
-        { key: 'WaiterCalls', icon: 'hand-left', label: 'Waiter calls', sub: calls ? `${calls} waiting` : 'From table QR', tint: colors.warning, bg: colors.warningBg, badge: calls },
-        { key: 'Reservations', icon: 'calendar', label: 'Bookings', sub: 'Reservations', tint: colors.purple, bg: colors.purpleBg },
-        // only for a place that actually lets rooms (users.enable_rooms, same switch as the website)
-        user?.enable_rooms ? { key: 'Rooms', icon: 'bed', label: 'Rooms', sub: 'Stays, check-in', tint: colors.info, bg: colors.infoBg } : null,
-      ].filter(Boolean),
+      title: role === 'bartender' ? 'Bar' : role === 'chef' ? 'Kitchen' : 'Service',
+      items: pick('Kitchen', 'Tables', 'WaiterCalls', 'Reservations', ...(user?.enable_rooms ? ['Rooms'] : [])),
     },
     {
       title: 'Business',
       items: [
-        { key: 'Customers', icon: 'people', label: 'Customers', sub: 'Visits and spend', tint: colors.info, bg: colors.infoBg },
-        isOwnerish && user?.own_riders ? { key: 'Riders', icon: 'bicycle', label: 'Riders', sub: 'Deliveries, cash', tint: colors.warning, bg: colors.warningBg } : null,
-        isOwnerish ? { key: 'Loyalty', icon: 'ribbon', label: 'Loyalty', sub: 'Points, offers', tint: colors.primary, bg: colors.primaryLight } : null,
-        { key: 'Reports', icon: 'bar-chart', label: 'Reports', sub: 'Sales, top dishes', tint: colors.teal, bg: colors.tealBg },
-        isOwnerish ? { key: 'Logs', icon: 'shield-checkmark', label: 'Security', sub: 'Logins, devices', tint: colors.inkSoft, bg: colors.border } : null,
+        ...pick('Customers', ...(isOwnerish && user?.own_riders ? ['Riders'] : []), ...(isOwnerish ? ['Loyalty'] : []), 'Reports'),
+        isOwnerish && navigation.getState().routeNames.includes('Logs')
+          ? { key: 'Logs', icon: 'shield-checkmark', label: 'Security', sub: 'Logins, devices', tint: colors.inkSoft, bg: colors.border }
+          : null,
       ].filter(Boolean),
     },
     {
       title: 'Settings',
       items: [
         { key: 'printer', section: true, icon: 'print', label: 'Printer', sub: 'Bills, KOT', tint: colors.teal, bg: colors.tealBg },
-        isOwnerish ? { key: 'hours', section: true, icon: 'time', label: 'Hours', sub: 'Open times', tint: colors.info, bg: colors.infoBg } : null,
-        isOwnerish ? { key: 'ordering', section: true, icon: 'bag-handle', label: 'Ordering', sub: 'Order types', tint: colors.success, bg: colors.successBg } : null,
-        isOwnerish ? { key: 'tax', section: true, icon: 'receipt', label: 'Tax and bill', sub: 'GST, bill', tint: colors.purple, bg: colors.purpleBg } : null,
+        { key: 'alerts', section: true, icon: 'notifications', label: 'Alerts', sub: 'Sounds', tint: colors.warning, bg: colors.warningBg },
+        isManager && isOwnerish ? { key: 'hours', section: true, icon: 'time', label: 'Hours', sub: 'Open times', tint: colors.info, bg: colors.infoBg } : null,
+        isManager && isOwnerish ? { key: 'ordering', section: true, icon: 'bag-handle', label: 'Ordering', sub: 'Order types', tint: colors.success, bg: colors.successBg } : null,
+        isManager && isOwnerish ? { key: 'tax', section: true, icon: 'receipt', label: 'Tax and bill', sub: 'GST, bill', tint: colors.purple, bg: colors.purpleBg } : null,
         { key: 'Settings', icon: 'settings', label: 'All settings', sub: 'Everything else', tint: colors.inkSoft, bg: colors.border },
       ].filter(Boolean),
     },
-  ]
-    // sections Super Admin switched off for this restaurant (utils/access.js)
-    .map((g) => ({ ...g, items: g.items.filter((it) => it.section || canSee(it.key)) }))
-    .filter((g) => g.items.length);
+  ].filter((g) => g.items.length);
 
   const cols = columns(160, 4);
   const tileW = Math.floor((contentWidth - gutter * 2 - spacing.sm * (cols - 1)) / cols);

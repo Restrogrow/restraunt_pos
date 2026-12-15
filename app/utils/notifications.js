@@ -57,3 +57,12 @@ export async function notifyNewOrder(order) {
     // non-fatal — the sound alert already covers the "something happened" signal
   }
 }
+
+// Waiter calls and kitchen tickets: a plain banner with the app's own title/body.
+export async function notifyStaff(title, body) {
+  try {
+    await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null });
+  } catch (e) {
+    // non-fatal — the in-app toast and beep already cover it
+  }
+}

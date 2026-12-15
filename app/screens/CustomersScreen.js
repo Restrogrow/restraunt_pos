@@ -15,6 +15,7 @@ import { useApiData } from '../hooks/useApiData';
 import { useLayout } from '../hooks/useLayout';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { dayLabel, money, realName } from '../utils/format';
+import { backIfStacked } from '../utils/nav';
 
 const SORTS = [
   { key: 'spent', label: 'Top spenders', fn: (a, b) => (Number(b.total_spent) || 0) - (Number(a.total_spent) || 0) },
@@ -54,7 +55,7 @@ export default function CustomersScreen({ navigation }) {
 
   return (
     <View style={styles.fill}>
-      <ScreenHeader eyebrow={`${all.length} customers`} title="Customers" onBack={() => navigation.goBack()}>
+      <ScreenHeader eyebrow={`${all.length} customers`} title="Customers" onBack={backIfStacked(navigation)}>
         <SearchField style={{ marginTop: spacing.md }} value={q} onChangeText={setQ} placeholder="Name or phone" />
       </ScreenHeader>
 

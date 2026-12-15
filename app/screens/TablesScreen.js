@@ -15,6 +15,8 @@ import { useLayout } from '../hooks/useLayout';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { clock, money } from '../utils/format';
 import { useAccess } from '../utils/access';
+import { backIfStacked } from '../utils/nav';
+import { refreshLive } from '../utils/liveStore';
 
 const TONE = {
   free: { fg: colors.success, bg: colors.successBg, label: 'Free', icon: 'checkmark-circle' },
@@ -92,11 +94,12 @@ export default function TablesScreen({ navigation }) {
     if (failed) feedback.error('Some tickets could not be closed. Try from Kitchen.');
     else feedback.success(`Table ${t.table_number} is free`);
     reload('background');
+    refreshLive(); // the shift's Home, the Kitchen page and the other phones' badges, within seconds
   };
 
   return (
     <View style={styles.fill}>
-      <ScreenHeader eyebrow={`${counts.occupied} busy · ${counts.free} free`} title="Tables" onBack={() => navigation.goBack()} />
+      <ScreenHeader eyebrow={`${counts.occupied} busy · ${counts.free} free`} title="Tables" onBack={backIfStacked(navigation)} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: gutter }}>
         {[
           ['all', 'All'],

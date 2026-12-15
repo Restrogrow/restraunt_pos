@@ -300,7 +300,8 @@ export default function OrdersScreen({ navigation, route }) {
       {header}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll} contentContainerStyle={[styles.tabRow, { paddingHorizontal: gutter }]}>
-        {TABS.map((t) => {
+        {/* the Deleted record is only of use to whoever may delete (owner, manager) */}
+        {TABS.filter((t) => !t.deletedOnly || canDelete).map((t) => {
           const on = t.key === activeTab;
           const n = counts[t.key] || 0;
           return (

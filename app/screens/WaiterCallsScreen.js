@@ -13,6 +13,8 @@ import { useLayout } from '../hooks/useLayout';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { durationLabel, minutesSince } from '../utils/format';
 import { setLiveCount } from '../utils/liveCounts';
+import { backIfStacked } from '../utils/nav';
+import { refreshLive } from '../utils/liveStore';
 
 const TYPE_ICON = { Bill: 'receipt-outline', Cutlery: 'restaurant-outline', Water: 'water-outline', 'Clean Table': 'sparkles-outline', Order: 'restaurant-outline', General: 'hand-left-outline' };
 
@@ -40,6 +42,7 @@ export default function WaiterCallsScreen({ navigation }) {
       setData((prev) => (prev ? { ...prev, requests: (prev.requests || []).filter((x) => x.id !== r.id) } : prev));
       feedback.success(`Table ${r.table_number} looked after`);
       reload('background');
+      refreshLive(); // clears the call off the other phones' Home and badges too
     } catch (e) {
       feedback.errorFrom(e, 'Could not update the call');
     } finally {
@@ -49,7 +52,7 @@ export default function WaiterCallsScreen({ navigation }) {
 
   return (
     <View style={styles.fill}>
-      <ScreenHeader eyebrow={list.length ? `${list.length} waiting` : 'All calm'} title="Waiter calls" onBack={() => navigation.goBack()} />
+      <ScreenHeader eyebrow={list.length ? `${list.length} waiting` : 'All calm'} title="Waiter calls" onBack={backIfStacked(navigation)} />
       {loading && !data ? (
         <LoadingState gutter={gutter} />
       ) : error && !data ? (

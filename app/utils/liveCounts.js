@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 // Small shared counters for the tab-bar badges: website orders waiting to be accepted
-// (fed by OrderAlertWatcher's poll) and open waiter calls (fed by the waiter-call poll).
-let counts = { newOrders: 0, calls: 0 };
+// (OrderAlertWatcher), open waiter calls (the waiter-call poll), and kitchen tickets that are new
+// or ready to serve (the live feed, utils/liveStore.js).
+let counts = { newOrders: 0, calls: 0, kitchenNew: 0, ready: 0 };
 const listeners = new Set();
 
 export function setLiveCount(key, value) {

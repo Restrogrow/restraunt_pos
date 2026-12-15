@@ -18,6 +18,7 @@ import { colors, font, radius, shadow, spacing } from '../theme';
 import { isBiometricSupported, authenticate } from '../utils/biometricAuth';
 import { connectToPrinter, isPrinterConnected, listPairedPrinters, printToBluetoothPrinter } from '../utils/bluetoothPrinter';
 import { convertReceiptImageToEscPos, printToNetworkPrinter } from '../utils/receiptPrinter';
+import { ROLE_INFO, staffRole } from '../utils/roles';
 import Receipt, { FitWidth, receiptWidth } from '../components/Receipt';
 
 function ChangePasswordCard() {
@@ -653,6 +654,11 @@ export default function SettingsScreen({ navigation }) {
   const logoUrl = restaurantLogoUrl(user);
   const displayPhotoUri = pendingAsset?.uri || (logoUrl ? `${logoUrl}&v=${photoVersion}` : null);
 
+  // Staff see only this device and their own login; the restaurant's own settings — its details,
+  // hours, tax, delivery, coupons — stay with the owner, exactly as on the website.
+  const ownerOnly = user?.user_type === 'admin' || user?.user_type === 'branch_admin';
+  const sections = ownerOnly ? SECTIONS : SECTIONS.filter((sec) => !['Restaurant', 'Orders and billing'].includes(sec.title));
+
   const pickPhoto = async () => {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -709,16 +715,18 @@ export default function SettingsScreen({ navigation }) {
       <ScreenHeader eyebrow="Account" title="Settings" onBack={navigation?.canGoBack() ? () => navigation.goBack() : undefined} />
       <ScrollView style={styles.fill} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={[styles.profileCard, shadow.md]}>
-          <Pressable onPress={pickPhoto} disabled={uploadingPhoto} style={styles.avatarPressable} accessibilityLabel="Change logo">
+          <Pressable onPress={pickPhoto} disabled={uploadingPhoto || !ownerOnly} style={styles.avatarPressable} accessibilityLabel="Change logo">
             <Avatar name={user?.restaurant_name || user?.username} size={58} bg={colors.primaryLight} color={colors.primary} uri={displayPhotoUri} />
-            <View style={styles.avatarEditBadge}>
-              <Ionicons name="camera" size={12} color="#fff" />
-            </View>
+            {ownerOnly ? (
+              <View style={styles.avatarEditBadge}>
+                <Ionicons name="camera" size={12} color="#fff" />
+              </View>
+            ) : null}
           </Pressable>
           <View style={{ marginLeft: spacing.md, flex: 1 }}>
             <Text style={styles.profileName} numberOfLines={1}>{user?.restaurant_name || 'Your restaurant'}</Text>
-            <Text style={styles.profileRole} numberOfLines={1}>{user?.staff_name || user?.username} · {user?.role || 'Administrator'}</Text>
-            <Text style={styles.profileHint}>Tap the photo to change your logo</Text>
+            <Text style={styles.profileRole} numberOfLines={1}>{user?.staff_name || user?.username} · {ROLE_INFO[staffRole(user)].label}</Text>
+            <Text style={styles.profileHint}>{ownerOnly ? 'Tap the photo to change your logo' : user?.email || 'Staff login'}</Text>
           </View>
         </View>
 
@@ -735,7 +743,7 @@ export default function SettingsScreen({ navigation }) {
           </View>
         ) : null}
 
-        {SECTIONS.map((sec) => (
+        {sections.map((sec) => (
           <View key={sec.title}>
             <Text style={styles.sectionTitle}>{sec.title}</Text>
             <View style={[styles.card, shadow.sm, styles.menuCard]}>

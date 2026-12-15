@@ -12,6 +12,7 @@ import { apiGet, apiPostJson } from '../config/api';
 import { useApiData } from '../hooks/useApiData';
 import { useLayout } from '../hooks/useLayout';
 import { colors, font, radius, shadow, spacing } from '../theme';
+import { backIfStacked } from '../utils/nav';
 
 /**
  * Rooms (hotel / lodge) — the counter's half of the dashboard's Rooms page.
@@ -152,7 +153,7 @@ export default function RoomsScreen({ navigation }) {
   if (data && data.enabled === false) {
     return (
       <View style={styles.fill}>
-        <ScreenHeader eyebrow="Hotel and lodge" title="Rooms" onBack={() => navigation.goBack()} />
+        <ScreenHeader eyebrow="Hotel and lodge" title="Rooms" onBack={backIfStacked(navigation)} />
         <EmptyState
           icon="bed-outline"
           title="Rooms is switched off"
@@ -167,7 +168,7 @@ export default function RoomsScreen({ navigation }) {
       <ScreenHeader
         eyebrow={stats.rooms ? `${stats.occupied || 0} of ${stats.rooms} rooms in use` : 'Hotel and lodge'}
         title="Rooms"
-        onBack={() => navigation.goBack()}
+        onBack={backIfStacked(navigation)}
       />
 
       {loading && !data ? (

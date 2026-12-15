@@ -11,6 +11,7 @@ import { apiGet, apiPostForm } from '../config/api';
 import { useApiData } from '../hooks/useApiData';
 import { useLayout } from '../hooks/useLayout';
 import { colors, font, radius, shadow, spacing } from '../theme';
+import { backIfStacked } from '../utils/nav';
 
 const STATUS = {
   Pending: { fg: '#B7791F', bg: colors.warningBg, label: 'To confirm' },
@@ -99,7 +100,7 @@ export default function ReservationsScreen({ navigation }) {
 
   return (
     <View style={styles.fill}>
-      <ScreenHeader eyebrow={list.length ? `${list.length} booking${list.length > 1 ? 's' : ''} · ${guests} guests` : 'Table bookings'} title="Bookings" onBack={() => navigation.goBack()} />
+      <ScreenHeader eyebrow={list.length ? `${list.length} booking${list.length > 1 ? 's' : ''} · ${guests} guests` : 'Table bookings'} title="Bookings" onBack={backIfStacked(navigation)} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dayScroll} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: gutter, paddingVertical: 4 }}>
         {days.map((d, i) => {
           const k = dayKey(d);
