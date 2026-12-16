@@ -194,6 +194,18 @@ if ($has_slug_param && !$has_id_param) {
                 $restaurant_id = $restaurant_info['restaurant_id'];
                 $restaurant_name = $restaurant_info['restaurant_name'];
             } else {
+                // An address nobody answers to is often one a restaurant left behind when it was
+                // renamed, with its Google results still pointing there. Send those on to where
+                // the restaurant lives now (config/slug_history.php) rather than to a dead end.
+                require_once __DIR__ . '/../config/slug_history.php';
+                $rgMovedTo = rgSlugHistoryLookup($conn, $restaurant_slug);
+                if ($rgMovedTo !== '') {
+                    require_once __DIR__ . '/brand_router.php';
+                    $rgMovedPage = rgCurrentPageName();
+                    ob_end_clean();
+                    header('Location: /' . $rgMovedTo . ($rgMovedPage ? '/' . $rgMovedPage : '') . brandKeepQuery(), true, 301);
+                    exit();
+                }
                 ob_end_clean();
                 http_response_code(404);
                 include __DIR__ . '/404.php';
@@ -245,10 +257,17 @@ $stmt = $conn->prepare("SELECT id, restaurant_name, restaurant_logo, currency_sy
             if ($row) {
                 // Restaurant's subscription has lapsed - block the customer-facing
                 // ordering site (admin dashboard still works so they can renew).
+                //
+                // 404, not 503. 503 means "down for a moment, come back soon", so Google kept these
+                // pages on its books and kept re-crawling them: 84 of the 128 restaurants here are
+                // expired or switched off, and 26 of their pages were sitting in Search Console as
+                // server errors on 16 Dec 2026, a count that only grows. 404 lets Google drop them,
+                // and if the restaurant renews the page answers 200 again and comes back on its own
+                // — it is still in sitemap-restaurants.xml the moment it is live.
                 if (in_array($row['subscription_status'] ?? '', ['expired', 'disabled'], true)) {
                     $restaurant_name = $row['restaurant_name'] ?? $restaurant_name;
                     ob_end_clean();
-                    http_response_code(503);
+                    http_response_code(404);
                     include __DIR__ . '/unavailable.php';
                     exit();
                 }

@@ -1384,6 +1384,12 @@ function handleUpdateRestaurantSettings() {
     }
     
     if ($result) {
+        // The restaurant's web address is built from its name, so a rename moves every one of its
+        // pages and leaves its Google results pointing at nothing. Write the address it is leaving
+        // behind down; the router sends it on with a 301 (config/slug_history.php).
+        require_once __DIR__ . '/../config/slug_history.php';
+        rgSlugHistoryRemember($pdo, (string)($__before['restaurant_id'] ?? ($_SESSION['restaurant_id'] ?? '')), (string)($__before['restaurant_name'] ?? ''), $restaurantName);
+
         // Reset language to English if language support is disabled
         if (!$enableLanguage) {
             try {
