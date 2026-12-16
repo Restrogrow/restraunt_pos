@@ -21,13 +21,16 @@ function rgRestaurantSlug($name)
 
 function rgSlugHistoryEnsure(PDO $conn)
 {
+    // utf8mb4_unicode_ci to match users.restaurant_id. Left to the server default, MariaDB 11 makes
+    // it utf8mb4_uca1400_ai_ci, and joining the two ids then fails outright ("Illegal mix of
+    // collations"). The lookup below avoids that join anyway, so an older table stays fine.
     $conn->exec("CREATE TABLE IF NOT EXISTS restaurant_slug_history (
         slug VARCHAR(191) NOT NULL,
         restaurant_id VARCHAR(50) NOT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (slug),
         KEY idx_restaurant (restaurant_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
 /**
@@ -64,10 +67,15 @@ function rgSlugHistoryLookup(PDO $conn, $slug)
     try {
         require_once __DIR__ . '/schema_cache.php';
         rgEnsureOnce('rgSlugHistoryEnsure', $conn);
-        $st = $conn->prepare('SELECT u.restaurant_name FROM restaurant_slug_history h
-            JOIN users u ON u.restaurant_id = h.restaurant_id
-            WHERE h.slug = ? AND u.restaurant_name <> \'\' LIMIT 1');
+        // Two queries rather than a join: the two tables can carry different collations, and
+        // comparing the ids across them is a hard error. A bound value is compared in the column's
+        // own collation, so this works whatever the table was created with.
+        $st = $conn->prepare('SELECT restaurant_id FROM restaurant_slug_history WHERE slug = ? LIMIT 1');
         $st->execute([$slug]);
+        $id = (string)$st->fetchColumn();
+        if ($id === '') return '';
+        $st = $conn->prepare("SELECT restaurant_name FROM users WHERE restaurant_id = ? AND restaurant_name <> '' LIMIT 1");
+        $st->execute([$id]);
         $now = rgRestaurantSlug((string)$st->fetchColumn());
         // same slug back = the rename was undone; anything else is a real move
         return $now === $slug ? '' : $now;
