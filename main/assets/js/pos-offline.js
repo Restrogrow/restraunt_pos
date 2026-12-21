@@ -246,17 +246,19 @@
       return '<tr><td style="width:36px;font-weight:800;font-size:15px;vertical-align:top;">' + (it.quantity || 1) + '</td><td style="padding:4px 0;font-size:14px;font-weight:700;">' + esc(it.name) + (it.extra ? ' <small>(add-on)</small>' : '') +
         ((it.addons || []).length ? '<div style="font-size:12px;color:#b45309;">+ ' + it.addons.map(function (a) { return esc(a.name || ''); }).join(', ') + '</div>' : '') + '</td></tr>';
     }).join('');
-    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>KOT ' + esc(number) + '</title><style>' + (window.getThermalReceiptCSS ? window.getThermalReceiptCSS() : 'body{font-family:monospace;width:72mm}') +
+    var kotWidth = window.getPrintWidthMM ? window.getPrintWidthMM('kot') : 0;
+    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>KOT ' + esc(number) + '</title><style>' + (window.getThermalReceiptCSS ? window.getThermalReceiptCSS(kotWidth) : 'body{font-family:monospace;width:72mm}') +
       ' table{width:100%;border-collapse:collapse}td{border-bottom:1px dashed #ccc}</style></head><body><div style="text-align:center;font-weight:900;font-size:22px;">KOT</div>' +
       '<div style="text-align:center;font-size:12px;">' + esc(number) + ' · ' + esc(table || 'Takeaway') + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</div>' +
       '<div style="text-align:center;font-size:11px;margin:4px 0 8px;padding:3px;border:1px dashed #000;">Made offline. It shows in the system once synced.</div><table>' + rows + '</table></body></html>';
     var preview = function () { if (window.showPrintPreview) window.showPrintPreview('KOT ' + number, html, then); else if (then) then(); };
-    // a Bluetooth / USB printer needs no internet, so it still prints straight away
-    var mode = window.getPrinterSettings ? window.getPrinterSettings().mode : 'browser';
-    if ((mode === 'bluetooth' || mode === 'serial') && window.printDirect && window.buildKotEscPos) {
+    // a Bluetooth / USB printer needs no internet, so it still prints straight away — the kitchen's
+    // printer included (a network printer does need the server, so it is left to the preview)
+    var t = window.rgPrintTarget ? window.rgPrintTarget('kot') : { kind: 'browser' };
+    if (t.kind === 'device' && window.printDirect && window.buildKotEscPos) {
       // the phone app's KOT layout (escpos.js buildKotEscPos)
       var b = window.buildKotEscPos({
-        charWidth: window.getPrinterCharWidth(window.getPrinterSettings().widthMM),
+        charWidth: window.getPrinterCharWidth(window.getPrintWidthMM('kot')),
         kotNumber: number,
         createdAt: new Date(),
         table: table || 'Takeaway',
@@ -269,7 +271,7 @@
       var next = then;
       var once = function () { var f = next; next = null; if (f) f(); };
       then = once;
-      window.printDirect(b, preview).then(function (sent) { if (sent) once(); });
+      window.printDirect(b, preview, { job: 'kot' }).then(function (sent) { if (sent) once(); });
       return;
     }
     preview();

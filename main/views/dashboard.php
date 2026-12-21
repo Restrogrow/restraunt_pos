@@ -6004,7 +6004,7 @@ function toggleGatewayProvider() {
 
           <!-- ── Printer ── -->
           <section class="st-pane" data-st-pane="printer">
-            <header class="st-pane-h"><span class="material-symbols-rounded">print</span><div><h2>Printer</h2><p>Your thermal printer for KOTs, bills and invoices. Saved on this device.</p></div>
+            <header class="st-pane-h"><span class="material-symbols-rounded">print</span><div><h2>Printer</h2><p>The thermal printer at the till — bills, invoices, and tickets too unless you give the kitchen its own printer below. Saved on this device.</p></div>
               <button type="button" class="btn btn-secondary btn-sm" onclick="testPrintReceipt()"><span class="material-symbols-rounded">print</span>Test print</button>
             </header>
             <div class="st-card" data-st-form="printer">
@@ -6076,6 +6076,85 @@ function toggleGatewayProvider() {
                 </div>
               </div>
             </div>
+            <!-- Kitchen tickets: a second printer, plugged into this same computer or on its own
+                 IP, so bills and KOTs can come out in two different places. Saved on this device. -->
+            <div class="st-card" data-st-form="printer" id="kotTicketsCard">
+              <div class="st-card-h"><b>Kitchen tickets (KOT)</b></div>
+              <p class="st-help">Two printers, one computer: bills at the till and kitchen tickets on the printer in the kitchen. Plug both in, then connect the kitchen one here — pick the <b>other</b> printer from the one above, not the same one.</p>
+              <div class="st-field">
+                <label>Print kitchen tickets on</label>
+                <select id="kotPrintSelect" class="st-sr-select" aria-label="Print kitchen tickets on">
+                  <option value="same">The same printer</option>
+                  <option value="device">Its own printer on this computer</option>
+                  <option value="network">Its own network printer</option>
+                </select>
+                <div class="st-choice" data-st-mirror="kotPrintSelect">
+                  <button type="button" data-v="same"><b>Same printer</b><small>One printer does KOTs, BOTs and bills.</small></button>
+                  <button type="button" data-v="device"><b>Its own printer here</b><small>A second USB / Bluetooth printer on this same computer.</small></button>
+                  <button type="button" data-v="network"><b>Its own network printer</b><small>A Wi-Fi / LAN thermal printer in the kitchen, by IP.</small></button>
+                </div>
+              </div>
+              <div id="kotOwnFields" style="display:none;">
+                <div id="kotDeviceFields" class="st-sub">
+                  <div class="st-field">
+                    <label>How the kitchen printer is attached</label>
+                    <select id="kotModeSelect" class="st-sr-select" aria-label="How the kitchen printer is attached">
+                      <option value="serial">USB printer</option>
+                      <option value="bluetooth">Bluetooth printer</option>
+                    </select>
+                    <div class="st-choice" data-st-mirror="kotModeSelect">
+                      <button type="button" data-v="serial"><b>USB printer</b><small>Plugged in by USB, or paired in Windows (COM port).</small></button>
+                      <button type="button" data-v="bluetooth"><b>Bluetooth printer</b><small>Connect once from here; tickets then print straight away.</small></button>
+                    </div>
+                  </div>
+                  <div class="st-printer-dev" style="margin-top:14px;">
+                    <span class="st-printer-ic"><span class="material-symbols-rounded" id="kotDevIcon">usb</span></span>
+                    <div class="st-printer-txt"><b id="kotDevName">No kitchen printer connected yet</b><small id="kotDevState"></small></div>
+                    <div class="st-printer-acts">
+                      <button type="button" class="btn btn-primary btn-sm" id="kotConnectBtn" onclick="connectKitchenPrinterFromSettings()"><span class="material-symbols-rounded">link</span>Connect printer</button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="kotSwapBtn" onclick="swapPrintersFromSettings()" style="display:none;" title="Bills coming out in the kitchen? Swap which printer is which."><span class="material-symbols-rounded">swap_horiz</span>Swap the two</button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="kotForgetBtn" onclick="forgetKitchenPrinterFromSettings()" style="display:none;">Forget</button>
+                    </div>
+                  </div>
+                  <div class="st-field" id="kotBaudField" style="margin-top:14px;">
+                    <label for="kotSerialBaud">Speed (baud rate)</label>
+                    <select id="kotSerialBaud">
+                      <option value="9600">9600 (most printers)</option>
+                      <option value="19200">19200</option>
+                      <option value="38400">38400</option>
+                      <option value="115200">115200</option>
+                    </select>
+                    <p class="st-help">Only matters for USB. If the ticket comes out as random symbols, try 115200.</p>
+                  </div>
+                  <p class="st-help">Both printers are remembered on this computer and reconnect by themselves. If your two printers are the <b>same model</b> the browser cannot tell them apart after a restart — if bills start coming out in the kitchen, tap <b>Swap the two</b>.</p>
+                </div>
+                <div id="kotNetworkFields" style="display:none;">
+                  <div class="st-grid2 st-sub">
+                    <div class="st-field">
+                      <label for="kotNetworkIp">Kitchen printer IP address</label>
+                      <input type="text" id="kotNetworkIp" placeholder="e.g. 192.168.1.52">
+                    </div>
+                    <div class="st-field">
+                      <label for="kotNetworkPort">Port</label>
+                      <input type="number" id="kotNetworkPort" value="9100" min="1" max="65535">
+                    </div>
+                  </div>
+                </div>
+                <div class="st-field st-sub">
+                  <label>Kitchen paper width</label>
+                  <select id="kotWidthSelect" class="st-sr-select" aria-label="Kitchen paper width">
+                    <option value="58">58mm (small thermal printer)</option>
+                    <option value="80">80mm (standard thermal printer)</option>
+                  </select>
+                  <div class="st-choice" data-st-mirror="kotWidthSelect">
+                    <button type="button" data-v="58"><b>58 mm</b><small>Small thermal printer</small></button>
+                    <button type="button" data-v="80"><b>80 mm</b><small>Standard thermal printer</small></button>
+                  </div>
+                  <p class="st-help">The kitchen's roll can be a different size from the one at the till.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="testPrintKitchenTicket()"><span class="material-symbols-rounded">print</span>Test the kitchen printer</button>
+              </div>
+            </div>
             <!-- Bar Order Tickets (config/prep_stations.php): where the bar's tickets print; saved on this device -->
             <div class="st-card" data-st-form="printer" id="barTicketsCard">
               <div class="st-card-h"><b>Bar tickets (BOT)</b></div>
@@ -6088,7 +6167,7 @@ function toggleGatewayProvider() {
                   <option value="none">Don't print</option>
                 </select>
                 <div class="st-choice" data-st-mirror="barPrintSelect">
-                  <button type="button" data-v="same"><b>Same printer</b><small>The printer above prints KOTs, BOTs and bills.</small></button>
+                  <button type="button" data-v="same"><b>Same printer</b><small>Wherever kitchen tickets print — the kitchen printer if you set one above, else the printer at the till.</small></button>
                   <button type="button" data-v="network"><b>The bar's own printer</b><small>A Wi-Fi / LAN thermal printer at the bar, by IP.</small></button>
                   <button type="button" data-v="none"><b>Don't print</b><small>The bar reads them on the KOT page, Bar tab. The Print button still prints.</small></button>
                 </div>
@@ -6108,7 +6187,7 @@ function toggleGatewayProvider() {
             </div>
             <details class="st-card st-details">
               <summary><span class="material-symbols-rounded">science</span>Don't have a printer yet?<span class="material-symbols-rounded st-chev">expand_more</span></summary>
-              <p class="st-help">Run the bundled virtual printer to test the full print flow (including Network mode) with no hardware: open a terminal in <code>main/tools</code> and run <code>php virtual_printer_server.php</code>, then choose Network printer with address <code>127.0.0.1</code> and port <code>9100</code>. Every print job shows up in that terminal exactly as a real printer would receive it.</p>
+              <p class="st-help">Run the bundled virtual printer to test the full print flow (including Network mode) with no hardware: open a terminal in <code>main/tools</code> and run <code>php virtual_printer_server.php</code>, then choose Network printer with this computer's own LAN address (e.g. <code>192.168.1.20</code>) and port <code>9100</code>. Use the LAN address, not <code>127.0.0.1</code> — the server refuses to print to itself. Run it a second time as <code>php virtual_printer_server.php 9101</code> to try a separate kitchen printer too. Every print job shows up in that terminal exactly as a real printer would receive it.</p>
             </details>
           </section>
 

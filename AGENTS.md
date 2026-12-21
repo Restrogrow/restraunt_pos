@@ -273,6 +273,13 @@ page only has to include `header.php` like the others.
   ~75 KB); Bluetooth / USB get the preview turned into printer text in the same columns, bold and sizes, with the logo and
   QR as small pictures (`rgHtmlBillText`, ~4 KB: a picture over Bluetooth's 20-byte packets takes a minute and prints in
   strips). `buildBillEscPos` is only the fallback. Change a bill's look in its HTML, not in the text layout.
+- **Two printers on one computer** (bills at the till, tickets in the kitchen). `direct-printer.js` holds one connection
+  per slot — `rgPrinter` (bills, `localStorage.printerDevice`) and `rgKitchenPrinter` (`printerDevice:kot`, switched on by
+  `kotPrint: 'device'`). Never ask "what mode is the printer in?" to decide where something prints: call
+  `rgPrintTarget(job)` / `canDirectPrint(job)` / `getPrintWidthMM(job)` with `job` = `'bill' | 'kot' | 'bot'`, and pass
+  `{ job }` to `printDirect`, which routes the network case itself. Tickets fall back to the bill printer, so a one-printer
+  shop is unchanged. Two printers of the *same model* are indistinguishable to Web Serial (no serial number in `getInfo()`),
+  so each slot stores the granted-port index and Settings has a "Swap the two" button for when they come back reversed.
 
 ## Private sign-up links
 

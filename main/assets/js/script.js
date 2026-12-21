@@ -10861,8 +10861,18 @@ function escapeHtml(str) {
 // Printer choice (paper width / connection mode) is tied to the physical
 // printer wired to this PC/browser, not to the restaurant account, so it's
 // kept in localStorage rather than the database.
+// kotPrint: where kitchen tickets go — 'same' (the printer above), 'device' (a second
+// Bluetooth / USB printer plugged into this same computer) or 'network' (its own IP).
+// A second printer has its own paper width and speed: the kitchen's is often a different
+// machine from the one at the till.
+window.rgPrinterDefaults = {
+  widthMM: 80, mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600,
+  kotPrint: 'same', kotMode: 'serial', kotWidthMM: 80, kotSerialBaud: 9600, kotNetworkIp: '', kotNetworkPort: 9100,
+  barPrint: 'same', barNetworkIp: '', barNetworkPort: 9100
+};
+
 window.getPrinterSettings = function () {
-  var defaults = { widthMM: 80, mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600, barPrint: 'same', barNetworkIp: '', barNetworkPort: 9100 };
+  var defaults = window.rgPrinterDefaults;
   try {
     var saved = JSON.parse(localStorage.getItem('printerSettings') || '{}');
     var merged = Object.assign({}, defaults, saved);
@@ -10870,6 +10880,11 @@ window.getPrinterSettings = function () {
     merged.mode = window.normalizePrinterMode(merged.mode);
     merged.networkPort = parseInt(merged.networkPort, 10) || 9100;
     merged.serialBaud = parseInt(merged.serialBaud, 10) || 9600;
+    merged.kotPrint = ['same', 'device', 'network'].indexOf(merged.kotPrint) !== -1 ? merged.kotPrint : 'same';
+    merged.kotMode = merged.kotMode === 'bluetooth' ? 'bluetooth' : 'serial';
+    merged.kotWidthMM = (parseInt(merged.kotWidthMM, 10) === 58) ? 58 : 80;
+    merged.kotSerialBaud = parseInt(merged.kotSerialBaud, 10) || 9600;
+    merged.kotNetworkPort = parseInt(merged.kotNetworkPort, 10) || 9100;
     merged.barPrint = ['same', 'network', 'none'].indexOf(merged.barPrint) !== -1 ? merged.barPrint : 'same';
     merged.barNetworkPort = parseInt(merged.barNetworkPort, 10) || 9100;
     return merged;
@@ -10886,7 +10901,8 @@ window.savePrinterSettings = function (settings) {
 };
 
 // Where a Bar Order Ticket (BOT) prints, set on Settings › Printer › Bar tickets:
-// 'same' = the printer above, 'network' = the bar's own network printer, 'none' = not printed (bar screen only)
+// 'same' = wherever kitchen tickets print (the kitchen printer if there is one, else the printer
+// above), 'network' = the bar's own network printer, 'none' = not printed (bar screen only)
 window.getBarPrintRoute = function () {
   var s = window.getPrinterSettings();
   if (s.barPrint === 'network' && s.barNetworkIp) return 'network';
@@ -11050,6 +11066,15 @@ document.addEventListener('DOMContentLoaded', function () {
   showFields();
   modeSel.addEventListener('change', showFields);
 
+  // Kitchen tickets (KOT): the same printer, a second one on this computer, or its own IP
+  var kotSel = document.getElementById('kotPrintSelect');
+  if (kotSel) {
+    window.fillKitchenPrinterFields(settings);
+    kotSel.addEventListener('change', window.showKitchenPrinterFields);
+    var kotMode = document.getElementById('kotModeSelect');
+    if (kotMode) kotMode.addEventListener('change', window.paintKitchenPrinterCard);
+  }
+
   // Bar tickets (BOT): the same printer, the bar's own network printer, or not printed
   var barSel = document.getElementById('barPrintSelect');
   if (barSel) {
@@ -11057,7 +11082,114 @@ document.addEventListener('DOMContentLoaded', function () {
     barSel.addEventListener('change', window.showBarPrinterFields);
   }
   if (window.rgPrinter) window.rgPrinter.onChange(window.paintPrinterDeviceCard);
+  if (window.rgKitchenPrinter) window.rgKitchenPrinter.onChange(window.paintKitchenPrinterCard);
 });
+
+/* ── Kitchen tickets: the second printer (Settings › Printer › Kitchen tickets) ──────────────
+   A till and a kitchen are two different places, and both printers can hang off the same
+   computer — direct-printer.js keeps one connection per printer, this is its form. */
+window.fillKitchenPrinterFields = function (s) {
+  var sel = document.getElementById('kotPrintSelect');
+  if (!sel) return;
+  sel.value = s.kotPrint;
+  var set = function (id, v) { var el = document.getElementById(id); if (el) el.value = v; };
+  set('kotModeSelect', s.kotMode);
+  set('kotWidthSelect', String(s.kotWidthMM));
+  set('kotSerialBaud', String(s.kotSerialBaud));
+  set('kotNetworkIp', s.kotNetworkIp || '');
+  set('kotNetworkPort', s.kotNetworkPort || 9100);
+  window.showKitchenPrinterFields();
+};
+
+window.showKitchenPrinterFields = function () {
+  var sel = document.getElementById('kotPrintSelect');
+  if (!sel) return;
+  var show = function (id, on) { var el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('kotOwnFields', sel.value !== 'same');
+  show('kotDeviceFields', sel.value === 'device');
+  show('kotNetworkFields', sel.value === 'network');
+  window.paintKitchenPrinterCard();
+};
+
+// The "Connect printer" card for the kitchen printer. Same idea as paintPrinterDeviceCard, read
+// off the kitchen channel instead, plus the Swap button for two printers of the same model.
+window.paintKitchenPrinterCard = function () {
+  var modeSel = document.getElementById('kotModeSelect');
+  var p = window.rgKitchenPrinter;
+  if (!modeSel || !p) return;
+  var mode = modeSel.value, bt = mode === 'bluetooth', info = p.info();
+  var mine = info.savedKind === mode, on = mine && p.isConnected(mode);
+  var set = function (id, fn) { var el = document.getElementById(id); if (el) fn(el); };
+  set('kotDevIcon', function (el) { el.textContent = bt ? 'bluetooth' : 'usb'; el.parentNode.classList.toggle('on', on); });
+  set('kotDevName', function (el) { el.textContent = mine && info.name ? info.name : 'No kitchen printer connected yet'; });
+  set('kotDevState', function (el) {
+    el.textContent = !p.supported[mode]
+      ? (bt ? 'This browser can\'t reach Bluetooth printers. Open the dashboard in Chrome or Edge (Android, Windows, Mac).' : 'Needs Chrome or Edge on a computer.')
+      : on ? 'Connected. Kitchen tickets print straight away.'
+      : info.lastError ? 'Last try: ' + info.lastError
+      : mine && info.state === 'connecting' ? 'Connecting…'
+      : mine ? 'Saved, but not connected right now. Turn the printer on, then tap Reconnect.'
+      : (bt ? 'Turn the kitchen printer on, tap Connect and pick it from the list.' : 'Plug the kitchen printer in, tap Connect and pick its port — the one that is not the till\'s.');
+  });
+  set('kotConnectBtn', function (el) {
+    el.disabled = !p.supported[mode];
+    el.innerHTML = '<span class="material-symbols-rounded">' + (on ? 'swap_horiz' : 'link') + '</span>' + (on ? 'Change printer' : mine ? 'Reconnect' : 'Connect printer');
+  });
+  set('kotForgetBtn', function (el) { el.style.display = mine ? '' : 'none'; });
+  set('kotBaudField', function (el) { el.style.display = bt ? 'none' : ''; });
+  // swapping only means anything for two COM ports — the browser tells Bluetooth printers apart by id
+  set('kotSwapBtn', function (el) { el.style.display = mode === 'serial' && window.getPrinterSettings().mode === 'serial' && p.portIndex() !== null ? '' : 'none'; });
+};
+
+window.connectKitchenPrinterFromSettings = async function () {
+  var modeSel = document.getElementById('kotModeSelect');
+  if (!modeSel || !window.rgKitchenPrinter) return;
+  // the printer is picked for what's on screen, so save that first (and switch the feature on:
+  // somebody connecting a kitchen printer plainly wants one)
+  window.savePrinterSettings({ kotPrint: 'device', kotMode: modeSel.value === 'bluetooth' ? 'bluetooth' : 'serial', kotSerialBaud: (parseInt((document.getElementById('kotSerialBaud') || {}).value, 10)) || 9600 });
+  var sel = document.getElementById('kotPrintSelect');
+  if (sel) { sel.value = 'device'; window.showKitchenPrinterFields(); }
+  // straight to the browser's list: it only opens right after the tap, so nothing may come first
+  await window.rgKitchenPrinter.pick(modeSel.value);
+  window.paintKitchenPrinterCard();
+};
+
+window.forgetKitchenPrinterFromSettings = async function () {
+  if (!window.rgKitchenPrinter) return;
+  await window.rgKitchenPrinter.forget();
+  window.paintKitchenPrinterCard();
+};
+
+// Two printers of the same model are identical to the browser, so after a restart the till's and
+// the kitchen's can come back the wrong way round. This exchanges them.
+window.swapPrintersFromSettings = async function () {
+  if (!window.rgSwapPrinters) return;
+  var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+  await window.rgSwapPrinters();
+  window.paintPrinterDeviceCard();
+  window.paintKitchenPrinterCard();
+  showMsg('Swapped. Print a test on each to check which is which.', 'success');
+};
+
+// A sample ticket on the kitchen printer, so it can be checked without sending a real order.
+window.testPrintKitchenTicket = async function () {
+  var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+  window.savePrinterSettingsForm(true);
+  if (!window.canDirectPrint('kot')) { showMsg('Connect the kitchen printer first, or set it to its own network printer.', 'error'); return; }
+  var builder = window.buildKotEscPos({
+    charWidth: window.getPrinterCharWidth(window.getPrintWidthMM('kot')),
+    kotNumber: 'TEST',
+    createdAt: new Date(),
+    table: 'Table 1',
+    items: [
+      { name: 'Paneer Butter Masala', quantity: 2, sub: '* less spicy' },
+      { name: 'Butter Naan', quantity: 4 }
+    ],
+    notes: ['If this came out in the kitchen, you are set.']
+  });
+  var ok = await window.printDirect(builder, null, { job: 'kot', wait: true, interactive: true });
+  showMsg(ok ? 'Test ticket sent to the kitchen printer.' : 'The kitchen printer did not take it. Check the Printer log above.', ok ? 'success' : 'error');
+};
 
 window.fillBarPrinterFields = function (s) {
   var barSel = document.getElementById('barPrintSelect');
@@ -11124,7 +11256,7 @@ window.forgetPrinterFromSettings = async function () {
   window.paintPrinterDeviceCard();
 };
 
-window.savePrinterSettingsForm = function () {
+window.savePrinterSettingsForm = function (quiet) {
   var widthSel = document.getElementById('printerWidthSelect');
   var modeSel = document.getElementById('printerModeSelect');
   var ipInput = document.getElementById('printerNetworkIp');
@@ -11139,6 +11271,23 @@ window.savePrinterSettingsForm = function () {
     networkPort: parseInt(portInput.value, 10) || 9100,
     serialBaud: (baudSel && parseInt(baudSel.value, 10)) || 9600
   });
+  // the kitchen's own printer
+  var kotSel = document.getElementById('kotPrintSelect');
+  if (kotSel) {
+    var kotIp = (document.getElementById('kotNetworkIp') || {}).value || '';
+    kotIp = kotIp.trim();
+    var val = document.getElementById('kotModeSelect').value;
+    window.savePrinterSettings({
+      // the kitchen's own network printer needs its address; without one its tickets print at the till
+      kotPrint: kotSel.value === 'network' && !kotIp ? 'same' : kotSel.value,
+      kotMode: val === 'bluetooth' ? 'bluetooth' : 'serial',
+      kotWidthMM: parseInt(document.getElementById('kotWidthSelect').value, 10) === 58 ? 58 : 80,
+      kotSerialBaud: parseInt(document.getElementById('kotSerialBaud').value, 10) || 9600,
+      kotNetworkIp: kotIp,
+      kotNetworkPort: parseInt(document.getElementById('kotNetworkPort').value, 10) || 9100
+    });
+    if (kotSel.value === 'network' && !kotIp) { kotSel.value = 'same'; window.showKitchenPrinterFields(); }
+  }
   var barSel = document.getElementById('barPrintSelect');
   if (barSel) {
     var barIp = document.getElementById('barNetworkIp').value.trim();
@@ -11146,9 +11295,12 @@ window.savePrinterSettingsForm = function () {
     window.savePrinterSettings({ barPrint: barSel.value === 'network' && !barIp ? 'same' : barSel.value, barNetworkIp: barIp, barNetworkPort: parseInt(document.getElementById('barNetworkPort').value, 10) || 9100 });
     if (barSel.value === 'network' && !barIp) { barSel.value = 'same'; window.showBarPrinterFields(); }
   }
-  // a Bluetooth / USB printer picked before: open it now rather than at the first bill
-  if (window.rgPrinter) window.rgPrinter.reconnect();
+  // a Bluetooth / USB printer picked before: open it now rather than at the first bill. The till's
+  // first, so two printers of the same model keep the order they were set up in.
+  if (window.rgPrinter) window.rgPrinter.reconnect().then(function () { if (window.rgKitchenPrinter) window.rgKitchenPrinter.reconnect(); });
+  window.paintKitchenPrinterCard();
 
+  if (quiet) return;
   var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
   showMsg('Printer settings saved', 'success');
 };
@@ -11529,12 +11681,10 @@ window.printKOT = async function(kotId, onClose, opts) {
     const isBot = kot.station === 'bar';
     const label = isBot ? 'BOT' : 'KOT';
     const accent = isBot ? '#6d28d9' : '#dc2626';
-    let barRoute = isBot ? window.getBarPrintRoute() : 'same';
-    if (barRoute === 'none') {
-      // the bar reads it on screen: nothing prints by itself, but the Print button still does
-      if (opts && opts.auto) { if (typeof onClose === 'function') onClose(); return; }
-      barRoute = 'same';
-    }
+    // "Don't print" bar tickets: the bar reads it on screen, so nothing prints by itself — but
+    // the Print button still does, on whatever prints the kitchen's tickets
+    const botOff = isBot && window.getBarPrintRoute() === 'none';
+    if (botOff && opts && opts.auto) { if (typeof onClose === 'function') onClose(); return; }
 
     // Fetch restaurant info
     let restaurantInfo = {
@@ -11605,7 +11755,7 @@ window.printKOT = async function(kotId, onClose, opts) {
 
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${label} #${kot.kot_number}</title>
       <style>
-        ${window.getThermalReceiptCSS()}
+        ${window.getThermalReceiptCSS(window.getPrintWidthMM(isBot ? 'bot' : 'kot'))}
         .header { text-align:center; border-bottom:3px double ${accent}; padding-bottom:10px; margin-bottom:12px; }
         .logo { margin-bottom:6px; }
         .restaurant-name { font-size:18px; font-weight:800; color:${accent}; text-transform:uppercase; letter-spacing:0.5px; font-family:'Segoe UI',Tahoma,sans-serif; }
@@ -11672,11 +11822,13 @@ window.printKOT = async function(kotId, onClose, opts) {
       </div>
     </body></html>`;
 
-    const kotPrinterSettings = window.getPrinterSettings();
-    if (barRoute === 'network' || window.isDirectPrintMode(kotPrinterSettings.mode)) {
+    // tickets go to the kitchen printer when there is one, else to the printer bills come out of.
+    // A bar ticket set to "Don't print" was asked for by hand, so it prints with the kitchen's.
+    const kotJob = isBot && !botOff ? 'bot' : 'kot';
+    if (window.canDirectPrint(kotJob)) {
       // the phone app's KOT layout (escpos.js buildKotEscPos)
       const escBuilder = window.buildKotEscPos({
-        charWidth: window.getPrinterCharWidth(kotPrinterSettings.widthMM),
+        charWidth: window.getPrinterCharWidth(window.getPrintWidthMM(kotJob)),
         bar: isBot,
         kotNumber: kot.kot_number || kot.id,
         createdAt: kot.created_at,
@@ -11692,11 +11844,10 @@ window.printKOT = async function(kotId, onClose, opts) {
       let next = typeof onClose === 'function' ? onClose : null;
       const once = () => { const f = next; next = null; if (f) f(); };
       const preview = () => showPrintPreview(label + ' #' + kot.kot_number, html, once);
-      // the bar's own network printer (Settings › Printer › Bar tickets), whatever prints the bills
-      const sent = barRoute === 'network'
-        ? await window.printViaNetwork(escBuilder, { ip: kotPrinterSettings.barNetworkIp, port: kotPrinterSettings.barNetworkPort, name: 'bar printer' })
-        : await window.printDirect(escBuilder, preview);
-      if (sent) once(); else if (barRoute === 'network') preview();
+      // printDirect routes the job itself: the kitchen printer, the bar's own network printer, or
+      // the printer the bills come out of (Settings › Printer)
+      const sent = await window.printDirect(escBuilder, preview, { job: kotJob });
+      if (sent) once();
       return;
     }
 

@@ -8,8 +8,12 @@
  *
  * Then in the dashboard's Printer Settings, set:
  *   Mode:    Network Printer
- *   Address: 127.0.0.1
+ *   Address: this machine's LAN IP (NOT 127.0.0.1 - api/print_network.php refuses
+ *            loopback, so the server can never be made to print to itself)
  *   Port:    9100 (or whatever you passed above)
+ *
+ * Run it twice on two ports to try a till printer and a kitchen printer at once
+ * (Settings > Printer > Kitchen tickets > Its own network printer).
  *
  * Every "Test Print" / real KOT / invoice print sent in Network mode opens a
  * plain TCP connection and writes raw ESC/POS bytes to it - exactly what a
@@ -42,7 +46,7 @@ if (!$server) {
 echo "==================================================================\n";
 echo " Virtual thermal printer listening on 0.0.0.0:{$port}\n";
 echo " Point the dashboard's Printer Settings (Network mode) at:\n";
-echo "   Address: 127.0.0.1 (or this machine's LAN IP)   Port: {$port}\n";
+echo "   Address: this machine's LAN IP (not 127.0.0.1)   Port: {$port}\n";
 echo " Press Ctrl+C to stop.\n";
 echo "==================================================================\n\n";
 

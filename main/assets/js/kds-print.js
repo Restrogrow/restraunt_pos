@@ -47,14 +47,25 @@
     window.getPrinterCharWidth = function (widthMM) { return widthMM === 58 ? 32 : 48; };
   }
   if (!window.getPrinterSettings) {
+    // the same shape script.js uses, second printer and all — this screen only ever needs the one
+    // printer of the device it runs on, but printDirect reads these fields to route a job
     window.getPrinterSettings = function () {
-      var defaults = { widthMM: 80, mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600, barPrint: 'same', barNetworkIp: '', barNetworkPort: 9100 };
+      var defaults = window.rgPrinterDefaults || {
+        widthMM: 80, mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600,
+        kotPrint: 'same', kotMode: 'serial', kotWidthMM: 80, kotSerialBaud: 9600, kotNetworkIp: '', kotNetworkPort: 9100,
+        barPrint: 'same', barNetworkIp: '', barNetworkPort: 9100
+      };
       try {
         var merged = Object.assign({}, defaults, JSON.parse(localStorage.getItem('printerSettings') || '{}'));
         merged.widthMM = (parseInt(merged.widthMM, 10) === 58) ? 58 : 80;
         merged.mode = window.normalizePrinterMode(merged.mode);
         merged.networkPort = parseInt(merged.networkPort, 10) || 9100;
         merged.serialBaud = parseInt(merged.serialBaud, 10) || 9600;
+        merged.kotPrint = ['same', 'device', 'network'].indexOf(merged.kotPrint) !== -1 ? merged.kotPrint : 'same';
+        merged.kotMode = merged.kotMode === 'bluetooth' ? 'bluetooth' : 'serial';
+        merged.kotWidthMM = (parseInt(merged.kotWidthMM, 10) === 58) ? 58 : 80;
+        merged.kotSerialBaud = parseInt(merged.kotSerialBaud, 10) || 9600;
+        merged.kotNetworkPort = parseInt(merged.kotNetworkPort, 10) || 9100;
         return merged;
       } catch (e) { return defaults; }
     };
@@ -87,6 +98,9 @@
 
   function havePrinter() {
     try {
+      // canDirectPrint knows about the kitchen printer, which may be set up even when the bills
+      // on this device go through the browser's print dialog
+      if (window.canDirectPrint) return !!window.canDirectPrint('kot');
       var s = window.getPrinterSettings();
       return !!(window.isDirectPrintMode && window.isDirectPrintMode(s.mode));
     } catch (e) { return false; }
@@ -105,12 +119,23 @@
     }).filter(Boolean).join(', ');
   }
 
+  /**
+   * Which printer this ticket belongs on. A bar ticket set to "Don't print" still prints when
+   * someone taps the button here, so it falls back to wherever kitchen tickets go.
+   */
+  function jobFor(kot) {
+    var job = kot.station === 'bar' ? 'bot' : 'kot';
+    if (job === 'bot' && window.rgPrintTarget && window.rgPrintTarget('bot').kind === 'none') job = 'kot';
+    return job;
+  }
+
   function build(kot) {
     if (!window.buildKotEscPos) return null;
     var s = window.getPrinterSettings();
+    var job = jobFor(kot);
     var add = orderAddons(kot);
     return window.buildKotEscPos({
-      charWidth: window.getPrinterCharWidth(s.widthMM),
+      charWidth: window.getPrinterCharWidth(window.getPrintWidthMM ? window.getPrintWidthMM(job) : s.widthMM),
       bar: kot.station === 'bar',
       kotNumber: kot.kot_number || kot.id,
       createdAt: kot.created_at,
@@ -167,16 +192,10 @@
       if (!opts.auto) preview(kot);
       return Promise.resolve(false);
     }
-    var s = window.getPrinterSettings();
-    if (s.mode === 'network') {
-      return window.printViaNetwork(builder).then(function (ok) {
-        if (!ok && !opts.auto) preview(kot);
-        return ok;
-      });
-    }
     if (!window.printDirect) { if (!opts.auto) preview(kot); return Promise.resolve(false); }
+    // printDirect picks the printer for the job — the kitchen's, the bar's own, or this device's
     var fallback = opts.auto ? null : function () { preview(kot); };
-    return Promise.resolve(window.printDirect(builder, fallback, { interactive: !opts.auto }))
+    return Promise.resolve(window.printDirect(builder, fallback, { interactive: !opts.auto, job: jobFor(kot) }))
       .catch(function (e) { console.warn('print', e); if (!opts.auto) preview(kot); return false; });
   }
 

@@ -163,8 +163,8 @@
     var ap = attach({
       havePrinter: function () {
         try {
-          var s = window.getPrinterSettings ? window.getPrinterSettings() : null;
-          return !!(s && window.isDirectPrintMode && window.isDirectPrintMode(s.mode));
+          // the kitchen printer counts even when bills go through the browser's print dialog
+          return !!(window.canDirectPrint && window.canDirectPrint('kot'));
         } catch (e) { return false; }
       },
       // auto: true — print straight to the printer, never open the preview dialog
