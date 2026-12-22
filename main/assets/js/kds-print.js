@@ -47,27 +47,43 @@
     window.getPrinterCharWidth = function (widthMM) { return widthMM === 58 ? 32 : 48; };
   }
   if (!window.getPrinterSettings) {
-    // the same shape script.js uses, second printer and all — this screen only ever needs the one
-    // printer of the device it runs on, but printDirect reads these fields to route a job
+    // The same shape script.js uses — two printers and what each one prints. A kitchen screen
+    // normally has one printer and prints only KOTs, but printDirect reads these fields to route.
+    var DEFAULTS = {
+      mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600, widthMM: 80,
+      mode2: 'serial', networkIp2: '', networkPort2: 9100, serialBaud2: 9600, widthMM2: 80,
+      billTo: 1, kotTo: 1, botTo: 1
+    };
     window.getPrinterSettings = function () {
-      var defaults = window.rgPrinterDefaults || {
-        widthMM: 80, mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600,
-        kotPrint: 'same', kotMode: 'serial', kotWidthMM: 80, kotSerialBaud: 9600, kotNetworkIp: '', kotNetworkPort: 9100,
-        barPrint: 'same', barNetworkIp: '', barNetworkPort: 9100
-      };
       try {
-        var merged = Object.assign({}, defaults, JSON.parse(localStorage.getItem('printerSettings') || '{}'));
-        merged.widthMM = (parseInt(merged.widthMM, 10) === 58) ? 58 : 80;
-        merged.mode = window.normalizePrinterMode(merged.mode);
-        merged.networkPort = parseInt(merged.networkPort, 10) || 9100;
-        merged.serialBaud = parseInt(merged.serialBaud, 10) || 9600;
-        merged.kotPrint = ['same', 'device', 'network'].indexOf(merged.kotPrint) !== -1 ? merged.kotPrint : 'same';
-        merged.kotMode = merged.kotMode === 'bluetooth' ? 'bluetooth' : 'serial';
-        merged.kotWidthMM = (parseInt(merged.kotWidthMM, 10) === 58) ? 58 : 80;
-        merged.kotSerialBaud = parseInt(merged.kotSerialBaud, 10) || 9600;
-        merged.kotNetworkPort = parseInt(merged.kotNetworkPort, 10) || 9100;
-        return merged;
-      } catch (e) { return defaults; }
+        var raw = JSON.parse(localStorage.getItem('printerSettings') || '{}');
+        // settings written before printers were listed by what they print
+        if (raw.billTo === undefined && raw.kotPrint !== undefined) {
+          var second = raw.kotPrint === 'device' || raw.kotPrint === 'network';
+          raw.billTo = 1;
+          raw.kotTo = second ? 2 : 1;
+          raw.botTo = raw.barPrint === 'none' ? 0 : raw.kotTo;
+          if (second) {
+            raw.mode2 = raw.kotPrint === 'network' ? 'network' : (raw.kotMode === 'bluetooth' ? 'bluetooth' : 'serial');
+            raw.networkIp2 = raw.kotNetworkIp || '';
+            raw.networkPort2 = raw.kotNetworkPort || 9100;
+            raw.serialBaud2 = raw.kotSerialBaud || 9600;
+            raw.widthMM2 = raw.kotWidthMM || 80;
+          }
+        }
+        var m = Object.assign({}, DEFAULTS, raw);
+        var width = function (v) { return parseInt(v, 10) === 58 ? 58 : 80; };
+        var to = function (v) { v = parseInt(v, 10); return v === 2 ? 2 : v === 0 ? 0 : 1; };
+        m.mode = window.normalizePrinterMode(m.mode);
+        m.mode2 = window.normalizePrinterMode(m.mode2);
+        m.widthMM = width(m.widthMM); m.widthMM2 = width(m.widthMM2);
+        m.networkPort = parseInt(m.networkPort, 10) || 9100;
+        m.networkPort2 = parseInt(m.networkPort2, 10) || 9100;
+        m.serialBaud = parseInt(m.serialBaud, 10) || 9600;
+        m.serialBaud2 = parseInt(m.serialBaud2, 10) || 9600;
+        m.billTo = to(m.billTo); m.kotTo = to(m.kotTo); m.botTo = to(m.botTo);
+        return m;
+      } catch (e) { return DEFAULTS; }
     };
   }
   // A network printer is not reachable from a browser (no raw sockets), so the server opens the

@@ -113,19 +113,9 @@
     if (bar) bar.hidden = true;
     if (typeof window.loadSettingsData === 'function') window.loadSettingsData();
     else if (typeof loadSettingsData === 'function') loadSettingsData();
-    // printer settings live on this device
-    if (window.getPrinterSettings) {
-      var s = window.getPrinterSettings(), w = document.getElementById('printerWidthSelect'), m = document.getElementById('printerModeSelect');
-      if (w) w.value = String(s.widthMM);
-      if (m) { m.value = s.mode; m.dispatchEvent(new Event('change', { bubbles: true })); }
-      var ip = document.getElementById('printerNetworkIp'), port = document.getElementById('printerNetworkPort');
-      if (ip) ip.value = s.networkIp || '';
-      if (port) port.value = s.networkPort || 9100;
-      var baud = document.getElementById('printerSerialBaud');
-      if (baud) baud.value = String(s.serialBaud || 9600);
-      if (window.fillKitchenPrinterFields) window.fillKitchenPrinterFields(s);
-      if (window.fillPrinterCountFields) window.fillPrinterCountFields(s);
-      if (window.fillBarPrinterFields) window.fillBarPrinterFields(s);
+    // printer settings live on this device, so they are re-read rather than re-fetched
+    if (window.fillPrinterForms) {
+      window.fillPrinterForms();
       dirty.printer = false;
     }
     setTimeout(function () { syncMirrors(); syncWhen(); dirty = {}; var b = document.getElementById('stSavebar'); if (b) b.hidden = true; }, 600);

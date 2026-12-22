@@ -473,21 +473,25 @@
   }
 
   /* ── the two printers ── */
+  // slot 'bill' is printer 1 and slot 'kot' is printer 2 — the names are what the saved device keys
+  // have always been, so they stay; what each one prints is settings' billTo / kotTo / botTo now.
+  function printerCfg(n, key) {
+    return {
+      key: key,
+      what: 'printer ' + n,
+      mode: function () { var m = global.getPrinterN(n).mode; return m === 'bluetooth' ? 'bluetooth' : 'serial'; },
+      // used at all: something is routed to it, and it is attached rather than on the network
+      active: function () {
+        var s = settings(), m = global.getPrinterN(n, s).mode;
+        if (m !== 'bluetooth' && m !== 'serial') return false;
+        return s.billTo === n || s.kotTo === n || s.botTo === n;
+      },
+      baud: function () { return global.getPrinterN(n).serialBaud; }
+    };
+  }
   var channels = {
-    bill: makeChannel('bill', {
-      key: 'printerDevice',
-      what: 'printer',
-      mode: function () { var m = settings().mode; return m === 'bluetooth' || m === 'serial' ? m : 'serial'; },
-      active: function () { var m = settings().mode; return m === 'bluetooth' || m === 'serial'; },
-      baud: function () { return settings().serialBaud; }
-    }),
-    kot: makeChannel('kot', {
-      key: 'printerDevice:kot',
-      what: 'kitchen printer',
-      mode: function () { return settings().kotMode === 'bluetooth' ? 'bluetooth' : 'serial'; },
-      active: function () { return settings().kotPrint === 'device'; },
-      baud: function () { return settings().kotSerialBaud; }
-    })
+    bill: makeChannel('bill', printerCfg(1, 'printerDevice')),
+    kot: makeChannel('kot', printerCfg(2, 'printerDevice:kot'))
   };
 
   global.rgPrinter = channels.bill;     // the bill printer, as before
@@ -549,14 +553,29 @@
     return mode === 'network' || mode === 'bluetooth' || mode === 'serial';
   };
 
-  // The paper width the given job prints on. The kitchen printer may be a different size from the
-  // one at the till, and the ESC/POS layout is built to a character count, so this has to be asked
-  // for per job rather than read off the bill printer.
-  global.getPrintWidthMM = function (job) {
+  /**
+   * Printer 1 or printer 2, flattened the same way whichever it is. Lives here rather than in
+   * script.js because the Kitchen display never loads script.js and still has to route a ticket.
+   */
+  global.getPrinterN = function (n, s) {
+    s = s || settings();
+    return n === 2
+      ? { n: 2, slot: 'kot', mode: s.mode2, networkIp: s.networkIp2, networkPort: s.networkPort2, serialBaud: s.serialBaud2, widthMM: s.widthMM2 }
+      : { n: 1, slot: 'bill', mode: s.mode, networkIp: s.networkIp, networkPort: s.networkPort, serialBaud: s.serialBaud, widthMM: s.widthMM };
+  };
+
+  /** Which printer (1 or 2) a kind of ticket comes out of; 0 when this device does not print it. */
+  global.rgPrinterForJob = function (job) {
     var s = settings();
-    var own = (job === 'kot' || job === 'bot') && (s.kotPrint === 'device' || s.kotPrint === 'network');
-    var w = own ? parseInt(s.kotWidthMM, 10) : parseInt(s.widthMM, 10);
-    return w === 58 ? 58 : w === 80 ? 80 : (parseInt(s.widthMM, 10) === 58 ? 58 : 80);
+    return job === 'bot' ? s.botTo : job === 'kot' ? s.kotTo : s.billTo;
+  };
+
+  // The paper width this job prints on. Two printers can take two different rolls, and the ESC/POS
+  // layout is built to a character count, so it has to be asked per job and not read off printer 1.
+  global.getPrintWidthMM = function (job) {
+    var n = global.rgPrinterForJob(job);
+    var p = global.getPrinterN(n || 1);
+    return p.widthMM === 58 ? 58 : 80;
   };
 
   /**
@@ -564,24 +583,20 @@
    *   { kind: 'device',  slot, mode, widthMM }  a Bluetooth / USB printer on this device
    *   { kind: 'network', ip, port, name, widthMM }
    *   { kind: 'browser' }  nothing direct is set up: the print preview
-   *   { kind: 'none' }     this ticket is not meant to be printed at all
-   * Tickets fall back to the bill printer, so a shop with one printer behaves exactly as before.
+   *   { kind: 'none' }     this device does not print this kind of ticket at all
    */
   global.rgPrintTarget = function (job) {
-    var s = settings();
-    if (job === 'bot') {
-      // the bar's own network printer, or "don't print" (Settings › Printer › Bar tickets)
-      if (s.barPrint === 'none') return { kind: 'none' };
-      if (s.barPrint === 'network' && s.barNetworkIp) return { kind: 'network', ip: s.barNetworkIp, port: s.barNetworkPort, name: 'bar printer', widthMM: global.getPrintWidthMM('bot') };
-      job = 'kot';   // "the same printer" means wherever kitchen tickets print
+    var n = global.rgPrinterForJob(job);
+    if (!n) return { kind: 'none' };
+    var p = global.getPrinterN(n);
+    var name = 'printer ' + n;
+    if (p.mode === 'network') {
+      return p.networkIp
+        ? { kind: 'network', ip: p.networkIp, port: p.networkPort, name: name, widthMM: p.widthMM }
+        : { kind: 'browser', widthMM: p.widthMM };
     }
-    if (job === 'kot') {
-      if (s.kotPrint === 'network' && s.kotNetworkIp) return { kind: 'network', ip: s.kotNetworkIp, port: s.kotNetworkPort, name: 'kitchen printer', widthMM: global.getPrintWidthMM('kot') };
-      if (s.kotPrint === 'device') return { kind: 'device', slot: 'kot', mode: channels.kot.mode(), widthMM: global.getPrintWidthMM('kot') };
-    }
-    if (s.mode === 'network') return s.networkIp ? { kind: 'network', ip: s.networkIp, port: s.networkPort, name: 'printer', widthMM: s.widthMM } : { kind: 'browser', widthMM: s.widthMM };
-    if (s.mode === 'bluetooth' || s.mode === 'serial') return { kind: 'device', slot: 'bill', mode: s.mode, widthMM: s.widthMM };
-    return { kind: 'browser', widthMM: s.widthMM };
+    if (p.mode === 'bluetooth' || p.mode === 'serial') return { kind: 'device', slot: p.slot, mode: p.mode, widthMM: p.widthMM };
+    return { kind: 'browser', widthMM: p.widthMM };
   };
 
   // True when this job can print with no dialog. Use this instead of isDirectPrintMode() for KOTs:

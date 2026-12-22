@@ -10861,36 +10861,82 @@ function escapeHtml(str) {
 // Printer choice (paper width / connection mode) is tied to the physical
 // printer wired to this PC/browser, not to the restaurant account, so it's
 // kept in localStorage rather than the database.
-// kotPrint: where kitchen tickets go — 'same' (the printer above), 'device' (a second
-// Bluetooth / USB printer plugged into this same computer) or 'network' (its own IP).
-// A second printer has its own paper width and speed: the kitchen's is often a different
-// machine from the one at the till.
+/*
+ * Up to two printers on this device, and for each kind of ticket, which one it comes out of.
+ *
+ *   printer 1   mode / networkIp / networkPort / serialBaud / widthMM
+ *   printer 2   the same five, named *2
+ *   billTo / kotTo / botTo   1 = printer 1, 2 = printer 2, 0 = not printed on this device
+ *
+ * Saying it this way round — each printer lists what it prints — is the only shape that covers
+ * every real counter without a special case: a bar till doing bills and bar tickets while the
+ * kitchen's own screen does the KOTs (billTo 1, botTo 1, kotTo 0), a kitchen with its own printer
+ * (kotTo 2), a bar printer on its own IP (botTo 2, printer 2 in network mode), or one printer
+ * doing the lot. The old kotPrint / barPrint settings said where a ticket went *relative* to
+ * another printer, which could not express the first of those at all.
+ */
 window.rgPrinterDefaults = {
-  widthMM: 80, mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600,
-  kotPrint: 'same', kotMode: 'serial', kotWidthMM: 80, kotSerialBaud: 9600, kotNetworkIp: '', kotNetworkPort: 9100,
-  barPrint: 'same', barNetworkIp: '', barNetworkPort: 9100
+  mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600, widthMM: 80,
+  mode2: 'serial', networkIp2: '', networkPort2: 9100, serialBaud2: 9600, widthMM2: 80,
+  billTo: 1, kotTo: 1, botTo: 1
 };
+
+/** Settings saved before printers were listed by what they print. Read once, then written back. */
+function rgMigratePrinterSettings(s) {
+  if (s.billTo !== undefined || s.kotPrint === undefined) return s;   // already new, or never set
+  var second = s.kotPrint === 'device' || s.kotPrint === 'network';
+  s.billTo = 1;
+  s.kotTo = second ? 2 : 1;
+  // the bar's own network printer becomes printer 2 only when the kitchen is not already using it
+  s.botTo = s.barPrint === 'none' ? 0 : (s.barPrint === 'network' && !second) ? 2 : s.kotTo;
+  if (second) {
+    s.mode2 = s.kotPrint === 'network' ? 'network' : (s.kotMode === 'bluetooth' ? 'bluetooth' : 'serial');
+    s.networkIp2 = s.kotNetworkIp || '';
+    s.networkPort2 = s.kotNetworkPort || 9100;
+    s.serialBaud2 = s.kotSerialBaud || 9600;
+    s.widthMM2 = s.kotWidthMM || 80;
+  } else if (s.barPrint === 'network' && s.barNetworkIp) {
+    s.mode2 = 'network';
+    s.networkIp2 = s.barNetworkIp;
+    s.networkPort2 = s.barNetworkPort || 9100;
+    s.widthMM2 = s.widthMM;
+  }
+  return s;
+}
 
 window.getPrinterSettings = function () {
   var defaults = window.rgPrinterDefaults;
   try {
-    var saved = JSON.parse(localStorage.getItem('printerSettings') || '{}');
+    var saved = rgMigratePrinterSettings(JSON.parse(localStorage.getItem('printerSettings') || '{}'));
     var merged = Object.assign({}, defaults, saved);
-    merged.widthMM = (parseInt(merged.widthMM, 10) === 58) ? 58 : 80;
+    var width = function (v) { return parseInt(v, 10) === 58 ? 58 : 80; };
+    var port = function (v) { return parseInt(v, 10) || 9100; };
+    var baud = function (v) { return parseInt(v, 10) || 9600; };
+    var to = function (v) { v = parseInt(v, 10); return v === 2 ? 2 : v === 0 ? 0 : 1; };
+
     merged.mode = window.normalizePrinterMode(merged.mode);
-    merged.networkPort = parseInt(merged.networkPort, 10) || 9100;
-    merged.serialBaud = parseInt(merged.serialBaud, 10) || 9600;
-    merged.kotPrint = ['same', 'device', 'network'].indexOf(merged.kotPrint) !== -1 ? merged.kotPrint : 'same';
-    merged.kotMode = merged.kotMode === 'bluetooth' ? 'bluetooth' : 'serial';
-    merged.kotWidthMM = (parseInt(merged.kotWidthMM, 10) === 58) ? 58 : 80;
-    merged.kotSerialBaud = parseInt(merged.kotSerialBaud, 10) || 9600;
-    merged.kotNetworkPort = parseInt(merged.kotNetworkPort, 10) || 9100;
-    merged.barPrint = ['same', 'network', 'none'].indexOf(merged.barPrint) !== -1 ? merged.barPrint : 'same';
-    merged.barNetworkPort = parseInt(merged.barNetworkPort, 10) || 9100;
+    merged.widthMM = width(merged.widthMM);
+    merged.networkPort = port(merged.networkPort);
+    merged.serialBaud = baud(merged.serialBaud);
+
+    merged.mode2 = window.normalizePrinterMode(merged.mode2);
+    merged.widthMM2 = width(merged.widthMM2);
+    merged.networkPort2 = port(merged.networkPort2);
+    merged.serialBaud2 = baud(merged.serialBaud2);
+
+    merged.billTo = to(merged.billTo);
+    merged.kotTo = to(merged.kotTo);
+    merged.botTo = to(merged.botTo);
     return merged;
   } catch (e) {
     return defaults;
   }
+};
+
+/** How many printers this device is set up with: two once anything is sent to printer 2. */
+window.getPrinterCount = function () {
+  var s = window.getPrinterSettings();
+  return (s.billTo === 2 || s.kotTo === 2 || s.botTo === 2) ? 2 : 1;
 };
 
 // merged into what's saved: a form that saves only its own fields keeps the others (the bar printer)
@@ -10898,15 +10944,6 @@ window.savePrinterSettings = function (settings) {
   var saved = {};
   try { saved = JSON.parse(localStorage.getItem('printerSettings') || '{}') || {}; } catch (e) {}
   localStorage.setItem('printerSettings', JSON.stringify(Object.assign(saved, settings)));
-};
-
-// Where a Bar Order Ticket (BOT) prints, set on Settings › Printer › Bar tickets:
-// 'same' = wherever kitchen tickets print (the kitchen printer if there is one, else the printer
-// above), 'network' = the bar's own network printer, 'none' = not printed (bar screen only)
-window.getBarPrintRoute = function () {
-  var s = window.getPrinterSettings();
-  if (s.barPrint === 'network' && s.barNetworkIp) return 'network';
-  return s.barPrint === 'none' ? 'none' : 'same';
 };
 
 // browser = print dialog; network / bluetooth / serial (USB) print straight away
@@ -11037,146 +11074,244 @@ window.printViaNetwork = async function (escPosBuilder, target) {
   }
 };
 
-// Printer Settings form (Settings page) - populate from localStorage and
-// wire up the mode toggle. Guarded so it no-ops on pages without this form
-// (e.g. the waiter dashboard, which shares this script file).
+// Printer Settings form (Settings page) — fill it in and keep it in step. Guarded so it no-ops on
+// pages without the form (the waiter dashboard shares this file).
 document.addEventListener('DOMContentLoaded', function () {
-  var widthSel = document.getElementById('printerWidthSelect');
-  var modeSel = document.getElementById('printerModeSelect');
-  var ipInput = document.getElementById('printerNetworkIp');
-  var portInput = document.getElementById('printerNetworkPort');
-  var networkFields = document.getElementById('printerNetworkFields');
-  var deviceFields = document.getElementById('printerDeviceFields');
-  var baudSel = document.getElementById('printerSerialBaud');
-  if (!widthSel || !modeSel || !ipInput || !portInput || !networkFields) return;
-
-  var settings = window.getPrinterSettings();
-  widthSel.value = String(settings.widthMM);
-  modeSel.value = settings.mode;
-  ipInput.value = settings.networkIp || '';
-  portInput.value = settings.networkPort || 9100;
-  if (baudSel) baudSel.value = String(settings.serialBaud);
-
-  var showFields = function () {
-    var m = modeSel.value;
-    networkFields.style.display = m === 'network' ? 'block' : 'none';
-    if (deviceFields) deviceFields.style.display = (m === 'bluetooth' || m === 'serial') ? 'block' : 'none';
-    window.paintPrinterDeviceCard();
-    window.paintPrinterStatus();
-  };
-  showFields();
-  modeSel.addEventListener('change', showFields);
-
-  // Kitchen tickets (KOT): the same printer, a second one on this computer, or its own IP
-  var kotSel = document.getElementById('kotPrintSelect');
-  if (kotSel) {
-    window.fillKitchenPrinterFields(settings);
-    kotSel.addEventListener('change', function () { window.showKitchenPrinterFields(); window.paintPrinterStatus(); });
-    var kotMode = document.getElementById('kotModeSelect');
-    if (kotMode) kotMode.addEventListener('change', window.paintKitchenPrinterCard);
-  }
-
-  // asked first; everything above and below follows from the answer
   var countSel = document.getElementById('printerCountSelect');
-  if (countSel) {
-    window.fillPrinterCountFields(settings);
-    countSel.addEventListener('change', window.showPrinterCountFields);
-    // the panel has to be live: a printer switched on across the room must turn green here on its
-    // own, without anyone reloading the page to find out
-    setInterval(window.paintPrinterStatus, 3000);
-  }
+  if (!countSel) return;
 
-  // Bar tickets (BOT): the same printer, the bar's own network printer, or not printed
-  var barSel = document.getElementById('barPrintSelect');
-  if (barSel) {
-    window.fillBarPrinterFields(settings);
-    barSel.addEventListener('change', window.showBarPrinterFields);
-  }
-  if (window.rgPrinter) window.rgPrinter.onChange(function () { window.paintPrinterDeviceCard(); window.paintPrinterStatus(); });
-  if (window.rgKitchenPrinter) window.rgKitchenPrinter.onChange(function () { window.paintKitchenPrinterCard(); window.paintPrinterStatus(); });
+  window.fillPrinterForms();
+
+  countSel.addEventListener('change', window.showPrinterForms);
+  [1, 2].forEach(function (n) {
+    var mode = rgEl(n, 'printerModeSelect');
+    if (mode) mode.addEventListener('change', window.showPrinterForms);
+  });
+  // a job belongs to one printer: ticking it here unticks it there
+  document.querySelectorAll('.st-job input[type=checkbox]').forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      if (cb.checked) {
+        var job = cb.getAttribute('data-job'), mine = cb.getAttribute('data-printer');
+        document.querySelectorAll('.st-job input[data-job="' + job + '"]').forEach(function (other) {
+          if (other.getAttribute('data-printer') !== mine) other.checked = false;
+        });
+      }
+      window.paintPrinterJobsHint();
+      window.paintPrinterStatus();
+    });
+  });
+
+  // the panel has to be live: a printer switched on across the room must turn green here by
+  // itself, without anyone reloading to find out
+  setInterval(window.paintPrinterStatus, 3000);
+  if (window.rgPrinter) window.rgPrinter.onChange(function () { window.paintPrinterCard(1); window.paintPrinterStatus(); });
+  if (window.rgKitchenPrinter) window.rgKitchenPrinter.onChange(function () { window.paintPrinterCard(2); window.paintPrinterStatus(); });
 });
 
-/* ── How many printers ───────────────────────────────────────────────────────────────────────
-   Asked before anything else, because one printer and two are different setups and showing both
-   at once is what made this page confusing. It is not a setting of its own — one printer IS
-   kotPrint 'same', two IS the kitchen having its own — so there is nothing extra to keep in step. */
-window.getPrinterCount = function () { return window.getPrinterSettings().kotPrint === 'same' ? 1 : 2; };
+/* ── Settings › Printer ───────────────────────────────────────────────────────────────────────
+   Two printers, each saying what it prints. Printer 1 owns the ids this page always had and
+   printer 2 is the same markup with "2" on the end, so every function below takes n and reads
+   id(n, 'printerModeSelect'). Nothing here is printer-specific twice over. */
 
-window.fillPrinterCountFields = function (s) {
+/** The element id for printer n: 'printerModeSelect' / 'printerModeSelect2'. */
+function rgPid(n, base) { return n === 2 ? base + '2' : base; }
+function rgEl(n, base) { return document.getElementById(rgPid(n, base)); }
+
+var RG_JOBS = [
+  { key: 'bill', field: 'billTo', label: 'Bills and invoices' },
+  { key: 'kot', field: 'kotTo', label: 'Kitchen tickets (KOT)' },
+  { key: 'bot', field: 'botTo', label: 'Bar tickets (BOT)' }
+];
+
+/** How many printers the form is showing (the saved count once nothing is on screen). */
+function rgFormCount() {
   var sel = document.getElementById('printerCountSelect');
-  if (!sel) return;
-  sel.value = String(s.kotPrint === 'same' ? 1 : 2);
-  window.showPrinterCountFields();
+  return sel ? (sel.value === '2' ? 2 : 1) : window.getPrinterCount();
+}
+
+/* ── filling the form ── */
+
+window.fillPrinterForms = function (s) {
+  s = s || window.getPrinterSettings();
+  var count = document.getElementById('printerCountSelect');
+  if (!count) return;
+  count.value = String(window.getPrinterCount());
+
+  [1, 2].forEach(function (n) {
+    var p = window.getPrinterN(n, s);
+    var set = function (base, v) { var el = rgEl(n, base); if (el) el.value = v; };
+    set('printerModeSelect', p.mode);
+    set('printerWidthSelect', String(p.widthMM));
+    set('printerNetworkIp', p.networkIp || '');
+    set('printerNetworkPort', p.networkPort || 9100);
+    set('printerSerialBaud', String(p.serialBaud || 9600));
+  });
+
+  document.querySelectorAll('.st-job input[type=checkbox]').forEach(function (cb) {
+    var job = RG_JOBS.filter(function (j) { return j.key === cb.getAttribute('data-job'); })[0];
+    cb.checked = job && s[job.field] === parseInt(cb.getAttribute('data-printer'), 10);
+  });
+
+  window.showPrinterForms();
 };
 
-window.showPrinterCountFields = function () {
-  var sel = document.getElementById('printerCountSelect');
-  if (!sel) return;
-  var two = sel.value === '2';
-  var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
-  // named by what comes out of them, never by where they sit: a bill printer is at the till in one
-  // shop and on the bar's counter in the next, and "Printer 1 / Printer 2" tells nobody anything
-  set('billPrinterHeading', two ? 'Bills and invoices' : 'Your printer — everything prints here');
-  set('billPaperLabel', two ? 'Bill paper width' : 'Paper width');
-  set('kotPrinterHeading', 'Kitchen tickets (KOT)');
-  var kot = document.getElementById('kotTicketsCard');
-  if (kot) kot.style.display = two ? '' : 'none';
-  // "The same printer" contradicts having two, so it is not offered once two is chosen
-  var same = document.querySelector('[data-st-mirror="kotPrintSelect"] button[data-v="same"]');
-  if (same) same.style.display = two ? 'none' : '';
-  var kotSel = document.getElementById('kotPrintSelect');
-  if (kotSel) {
-    if (two && kotSel.value === 'same') { kotSel.value = 'device'; window.showKitchenPrinterFields(); }
-    if (!two && kotSel.value !== 'same') { kotSel.value = 'same'; window.showKitchenPrinterFields(); }
-  }
+/** Shows and hides whatever the current answers make irrelevant. */
+window.showPrinterForms = function () {
+  var two = rgFormCount() === 2;
+  var card2 = document.getElementById('printerCard2');
+  if (card2) card2.style.display = two ? '' : 'none';
+  var h1 = document.getElementById('printerHeading');
+  if (h1) h1.textContent = two ? 'Printer 1' : 'Your printer';
+  // with one printer there is nothing to choose between, so the tick boxes only get in the way
+  var jobs1 = document.getElementById('printerJobs');
+  if (jobs1) jobs1.style.display = two ? '' : 'none';
+
+  [1, 2].forEach(function (n) {
+    var mode = (rgEl(n, 'printerModeSelect') || {}).value;
+    var net = rgEl(n, 'printerNetworkFields');
+    var dev = rgEl(n, 'printerDeviceFields');
+    if (net) net.style.display = mode === 'network' ? 'block' : 'none';
+    if (dev) dev.style.display = (mode === 'bluetooth' || mode === 'serial') ? 'block' : 'none';
+    window.paintPrinterCard(n);
+  });
+
+  window.paintPrinterJobsHint();
   window.paintPrinterStatus();
 };
 
+/** Says in words what this device will and will not print, including anything nobody ticked. */
+window.paintPrinterJobsHint = function () {
+  var hint = document.getElementById('printerJobsHint');
+  if (!hint) return;
+  if (rgFormCount() === 1) { hint.textContent = ''; return; }
+  var missing = RG_JOBS.filter(function (j) { return rgJobPrinter(j.key) === 0; });
+  hint.textContent = missing.length
+    ? 'Not printed on this computer: ' + missing.map(function (j) { return j.label; }).join(', ') +
+      '. That is fine when another device prints them — tick one above if it should come out here.'
+    : '';
+};
+
+/** Which printer a job is ticked for in the form right now; 0 when neither. */
+function rgJobPrinter(job) {
+  var on = document.querySelector('.st-job input[data-job="' + job + '"][data-printer="2"]:checked');
+  if (on && rgFormCount() === 2) return 2;
+  return document.querySelector('.st-job input[data-job="' + job + '"][data-printer="1"]:checked') ? 1 : 0;
+}
+
+/* ── the Connect card, for a Bluetooth / USB printer ── */
+
+window.paintPrinterCard = function (n) {
+  var modeSel = rgEl(n, 'printerModeSelect');
+  var ch = n === 2 ? window.rgKitchenPrinter : window.rgPrinter;
+  if (!modeSel || !ch) return;
+  var mode = modeSel.value, bt = mode === 'bluetooth', info = ch.info();
+  var mine = info.savedKind === mode, on = mine && ch.isConnected(mode);
+  var set = function (base, fn) { var el = rgEl(n, base); if (el) fn(el); };
+
+  set('printerDevIcon', function (el) { el.textContent = bt ? 'bluetooth' : 'usb'; el.parentNode.classList.toggle('on', on); });
+  set('printerDevName', function (el) { el.textContent = mine && info.name ? info.name : 'No printer connected yet'; });
+  set('printerDevState', function (el) {
+    el.textContent = !ch.supported[mode]
+      ? (bt ? 'This browser can\'t reach Bluetooth printers. Open the dashboard in Chrome or Edge (Android, Windows, Mac). Not on iPhone / iPad.' : 'Needs Chrome or Edge on a computer.')
+      : on ? 'Connected. It prints straight away.' + (ch.route() && ch.route().of > 1 ? ' (Way ' + ch.route().at + ' of ' + ch.route().of + ')' : '')
+      : info.lastError ? 'Last try: ' + info.lastError
+      : mine && info.state === 'connecting' ? 'Connecting…'
+      : mine ? 'Saved, but not connected right now. Switch it on — it reconnects by itself.'
+      : (bt ? 'Turn the printer on, tap Connect and pick it from the list.' : 'Plug it in (or pair it in Windows Bluetooth settings), tap Connect and pick its port.');
+  });
+  set('printerConnectBtn', function (el) {
+    el.disabled = !ch.supported[mode];
+    el.innerHTML = '<span class="material-symbols-rounded">' + (on ? 'swap_horiz' : 'link') + '</span>' + (on ? 'Change printer' : mine ? 'Reconnect' : 'Connect printer');
+  });
+  set('printerForgetBtn', function (el) { el.style.display = mine ? '' : 'none'; });
+  set('printerBaudField', function (el) { el.style.display = bt ? 'none' : ''; });
+  if (n === 1) set('printerNextWayBtn', function (el) { el.style.display = on && ch.route() && ch.route().of > 1 ? '' : 'none'; });
+  // swapping only means anything for two COM ports; Bluetooth printers are told apart by id
+  if (n === 2) {
+    var swap = document.getElementById('printerSwapBtn');
+    if (swap) swap.style.display = mode === 'serial' && (rgEl(1, 'printerModeSelect') || {}).value === 'serial' && ch.portIndex() !== null ? '' : 'none';
+  }
+};
+
+window.connectPrinterN = async function (n) {
+  var modeSel = rgEl(n, 'printerModeSelect');
+  var ch = n === 2 ? window.rgKitchenPrinter : window.rgPrinter;
+  if (!modeSel || !ch) return;
+  // what is on screen is what the printer is being picked for, so save that first
+  window.savePrinterSettingsForm(true);
+  // straight to the browser's list: it only opens right after the tap, so nothing may come first
+  await ch.pick(modeSel.value);
+  window.paintPrinterCard(n);
+  window.paintPrinterStatus();
+};
+
+window.forgetPrinterN = async function (n) {
+  var ch = n === 2 ? window.rgKitchenPrinter : window.rgPrinter;
+  if (!ch) return;
+  await ch.forget();
+  window.paintPrinterCard(n);
+  window.paintPrinterStatus();
+};
+
+/* kept for the old call sites */
+window.connectPrinterFromSettings = function () { return window.connectPrinterN(1); };
+window.forgetPrinterFromSettings = function () { return window.forgetPrinterN(1); };
+window.paintPrinterDeviceCard = function () { window.paintPrinterCard(1); };
+
+window.copyPrinterLog = function (btn) {
+  var text = window.rgPrinter ? window.rgPrinter.logText() : '';
+  if (!text) return;
+  var done = function () { var i = btn.querySelector('.material-symbols-rounded'); if (i) { i.textContent = 'check'; setTimeout(function () { i.textContent = 'content_copy'; }, 1400); } };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done);
+};
+
+/** Two printers of the same model are identical to the browser; this exchanges their COM ports. */
+window.swapPrintersFromSettings = async function () {
+  if (!window.rgSwapPrinters) return;
+  var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+  await window.rgSwapPrinters();
+  window.paintPrinterCard(1);
+  window.paintPrinterCard(2);
+  window.paintPrinterStatus();
+  showMsg('Swapped. Print a test on each to check which is which.', 'success');
+};
+
+/* ── the live panel ── */
+
 /**
- * The live panel at the top: is each printer actually connected this second. The whole point of
- * the question people kept asking — "is the kitchen one on or not?" — answered without printing
- * anything to find out.
+ * One row per kind of ticket: where it goes and whether that printer is actually there. The whole
+ * question people kept asking — "is the kitchen one on?" — answered without printing to find out.
  */
 window.paintPrinterStatus = function () {
   var list = document.getElementById('printerStatusList');
   if (!list) return;
   var s = window.getPrinterSettings();
-  var countSel = document.getElementById('printerCountSelect');
-  var two = countSel ? countSel.value === '2' : s.kotPrint !== 'same';
+  var two = window.getPrinterCount() === 2;
 
-  var row = function (title, what) {
+  var state = function (n) {
+    var p = window.getPrinterN(n, s);
+    if (p.mode === 'network') {
+      return p.networkIp
+        ? { cls: 'ok', text: 'Printer ' + n + ' · network printer at ' + p.networkIp + ':' + p.networkPort }
+        : { cls: 'off', text: 'Printer ' + n + ' · no address set yet' };
+    }
+    if (p.mode === 'browser') return { cls: 'browser', text: 'Printer ' + n + ' · browser / system printer, through the print dialog' };
+    var ch = n === 2 ? window.rgKitchenPrinter : window.rgPrinter;
+    if (!ch || !ch.remembered()) return { cls: 'off', text: 'Printer ' + n + ' · not connected yet' };
+    var info = ch.info();
+    if (ch.isConnected(ch.mode())) return { cls: 'ok', text: 'Printer ' + n + ' · ' + (info.name || 'connected') + ' · connected' };
+    if (info.state === 'connecting') return { cls: 'busy', text: 'Printer ' + n + ' · ' + (info.name || '') + ' connecting…' };
+    return { cls: 'off', text: 'Printer ' + n + ' · ' + (info.name || 'printer') + ' not connected — switch it on, it reconnects by itself' };
+  };
+
+  var rows = RG_JOBS.map(function (j) {
+    var n = s[j.field];
+    var what = n ? state(n) : { cls: 'browser', text: 'Not printed on this computer' };
+    var title = two ? j.label : (j.key === 'bill' ? 'Everything on this computer' : null);
+    if (!two && j.key !== 'bill') return '';
     return '<li class="st-pstat-row ' + what.cls + '"><i></i><div><b>' + escapeHtml(title) + '</b>' +
       '<small>' + escapeHtml(what.text) + '</small></div></li>';
-  };
-  // a printer reached over the network has nothing to connect — it is either addressed or it isn't
-  var net = function (ip, port) {
-    return ip ? { cls: 'ok', text: 'Network printer at ' + ip + ':' + port } : { cls: 'off', text: 'No address set yet' };
-  };
-  var dev = function (ch) {
-    if (!ch || !ch.remembered()) return { cls: 'off', text: 'No printer connected yet' };
-    var info = ch.info();
-    if (ch.isConnected(ch.mode())) return { cls: 'ok', text: (info.name || 'Printer') + ' · connected' };
-    if (info.state === 'connecting') return { cls: 'busy', text: (info.name || 'Printer') + ' · connecting…' };
-    return { cls: 'off', text: (info.name || 'Printer') + ' · not connected — switch it on, it reconnects by itself' };
-  };
-
-  // one row per KIND of ticket, because that is the question being asked — where does a bill go,
-  // where does a KOT go, where does a BOT go. Which box it lands in is the answer, not the heading.
-  var mainPrinter = s.mode === 'network' ? net(s.networkIp, s.networkPort)
-    : s.mode === 'browser' ? { cls: 'browser', text: 'Browser / system printer — prints through the print dialog' }
-    : dev(window.rgPrinter);
-
-  var rows = [row(two ? 'Bills and invoices' : 'Everything on this computer', mainPrinter)];
-
-  if (two) {
-    rows.push(row('Kitchen tickets (KOT)',
-      s.kotPrint === 'network' ? net(s.kotNetworkIp, s.kotNetworkPort) : dev(window.rgKitchenPrinter)));
-  }
-  // the bar's own line only when its tickets actually go somewhere else; otherwise they are already
-  // covered by one of the rows above and a third row would just be noise
-  if (s.barPrint === 'network') rows.push(row('Bar tickets (BOT)', net(s.barNetworkIp, s.barNetworkPort)));
-  else if (s.barPrint === 'none') rows.push(row('Bar tickets (BOT)', { cls: 'browser', text: 'Not printed — the bar reads them on screen' }));
-  else if (two) rows.push(row('Bar tickets (BOT)', { cls: 'browser', text: 'With the kitchen tickets' }));
+  });
 
   list.innerHTML = rows.join('');
 };
@@ -11192,318 +11327,93 @@ window.reconnectAllPrinters = async function (btn) {
   if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-rounded">sync</span>Reconnect'; }
 };
 
-/* ── Kitchen tickets: the second printer (Settings › Printer › Kitchen tickets) ──────────────
-   A till and a kitchen are two different places, and both printers can hang off the same
-   computer — direct-printer.js keeps one connection per printer, this is its form. */
-window.fillKitchenPrinterFields = function (s) {
-  var sel = document.getElementById('kotPrintSelect');
-  if (!sel) return;
-  sel.value = s.kotPrint;
-  var set = function (id, v) { var el = document.getElementById(id); if (el) el.value = v; };
-  set('kotModeSelect', s.kotMode);
-  set('kotWidthSelect', String(s.kotWidthMM));
-  set('kotSerialBaud', String(s.kotSerialBaud));
-  set('kotNetworkIp', s.kotNetworkIp || '');
-  set('kotNetworkPort', s.kotNetworkPort || 9100);
-  window.showKitchenPrinterFields();
-};
-
-window.showKitchenPrinterFields = function () {
-  var sel = document.getElementById('kotPrintSelect');
-  if (!sel) return;
-  var show = function (id, on) { var el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
-  show('kotOwnFields', sel.value !== 'same');
-  show('kotDeviceFields', sel.value === 'device');
-  show('kotNetworkFields', sel.value === 'network');
-  window.paintKitchenPrinterCard();
-};
-
-// The "Connect printer" card for the kitchen printer. Same idea as paintPrinterDeviceCard, read
-// off the kitchen channel instead, plus the Swap button for two printers of the same model.
-window.paintKitchenPrinterCard = function () {
-  var modeSel = document.getElementById('kotModeSelect');
-  var p = window.rgKitchenPrinter;
-  if (!modeSel || !p) return;
-  var mode = modeSel.value, bt = mode === 'bluetooth', info = p.info();
-  var mine = info.savedKind === mode, on = mine && p.isConnected(mode);
-  var set = function (id, fn) { var el = document.getElementById(id); if (el) fn(el); };
-  set('kotDevIcon', function (el) { el.textContent = bt ? 'bluetooth' : 'usb'; el.parentNode.classList.toggle('on', on); });
-  set('kotDevName', function (el) { el.textContent = mine && info.name ? info.name : 'No kitchen printer connected yet'; });
-  set('kotDevState', function (el) {
-    el.textContent = !p.supported[mode]
-      ? (bt ? 'This browser can\'t reach Bluetooth printers. Open the dashboard in Chrome or Edge (Android, Windows, Mac).' : 'Needs Chrome or Edge on a computer.')
-      : on ? 'Connected. Kitchen tickets print straight away.'
-      : info.lastError ? 'Last try: ' + info.lastError
-      : mine && info.state === 'connecting' ? 'Connecting…'
-      : mine ? 'Saved, but not connected right now. Turn the printer on, then tap Reconnect.'
-      : (bt ? 'Turn the kitchen printer on, tap Connect and pick it from the list.' : 'Plug the kitchen printer in, tap Connect and pick its port — the one that is not the till\'s.');
-  });
-  set('kotConnectBtn', function (el) {
-    el.disabled = !p.supported[mode];
-    el.innerHTML = '<span class="material-symbols-rounded">' + (on ? 'swap_horiz' : 'link') + '</span>' + (on ? 'Change printer' : mine ? 'Reconnect' : 'Connect printer');
-  });
-  set('kotForgetBtn', function (el) { el.style.display = mine ? '' : 'none'; });
-  set('kotBaudField', function (el) { el.style.display = bt ? 'none' : ''; });
-  // swapping only means anything for two COM ports — the browser tells Bluetooth printers apart by id
-  set('kotSwapBtn', function (el) { el.style.display = mode === 'serial' && window.getPrinterSettings().mode === 'serial' && p.portIndex() !== null ? '' : 'none'; });
-};
-
-window.connectKitchenPrinterFromSettings = async function () {
-  var modeSel = document.getElementById('kotModeSelect');
-  if (!modeSel || !window.rgKitchenPrinter) return;
-  // the printer is picked for what's on screen, so save that first (and switch the feature on:
-  // somebody connecting a kitchen printer plainly wants one)
-  window.savePrinterSettings({ kotPrint: 'device', kotMode: modeSel.value === 'bluetooth' ? 'bluetooth' : 'serial', kotSerialBaud: (parseInt((document.getElementById('kotSerialBaud') || {}).value, 10)) || 9600 });
-  var sel = document.getElementById('kotPrintSelect');
-  if (sel) { sel.value = 'device'; window.showKitchenPrinterFields(); }
-  // straight to the browser's list: it only opens right after the tap, so nothing may come first
-  await window.rgKitchenPrinter.pick(modeSel.value);
-  window.paintKitchenPrinterCard();
-};
-
-window.forgetKitchenPrinterFromSettings = async function () {
-  if (!window.rgKitchenPrinter) return;
-  await window.rgKitchenPrinter.forget();
-  window.paintKitchenPrinterCard();
-};
-
-// Two printers of the same model are identical to the browser, so after a restart the till's and
-// the kitchen's can come back the wrong way round. This exchanges them.
-window.swapPrintersFromSettings = async function () {
-  if (!window.rgSwapPrinters) return;
-  var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
-  await window.rgSwapPrinters();
-  window.paintPrinterDeviceCard();
-  window.paintKitchenPrinterCard();
-  showMsg('Swapped. Print a test on each to check which is which.', 'success');
-};
-
-// A sample ticket on the kitchen printer, so it can be checked without sending a real order.
-window.testPrintKitchenTicket = async function () {
-  var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
-  window.savePrinterSettingsForm(true);
-  if (!window.canDirectPrint('kot')) { showMsg('Connect the kitchen printer first, or set it to its own network printer.', 'error'); return; }
-  var builder = window.buildKotEscPos({
-    charWidth: window.getPrinterCharWidth(window.getPrintWidthMM('kot')),
-    kotNumber: 'TEST',
-    createdAt: new Date(),
-    table: 'Table 1',
-    items: [
-      { name: 'Paneer Butter Masala', quantity: 2, sub: '* less spicy' },
-      { name: 'Butter Naan', quantity: 4 }
-    ],
-    notes: ['If this came out in the kitchen, you are set.']
-  });
-  var ok = await window.printDirect(builder, null, { job: 'kot', wait: true, interactive: true });
-  showMsg(ok ? 'Test ticket sent to the kitchen printer.' : 'The kitchen printer did not take it. Check the Printer log above.', ok ? 'success' : 'error');
-};
-
-window.fillBarPrinterFields = function (s) {
-  var barSel = document.getElementById('barPrintSelect');
-  if (!barSel) return;
-  barSel.value = s.barPrint;
-  document.getElementById('barNetworkIp').value = s.barNetworkIp || '';
-  document.getElementById('barNetworkPort').value = s.barNetworkPort || 9100;
-  window.showBarPrinterFields();
-};
-window.showBarPrinterFields = function () {
-  var barSel = document.getElementById('barPrintSelect'), box = document.getElementById('barNetworkFields');
-  if (barSel && box) box.style.display = barSel.value === 'network' ? 'block' : 'none';
-};
-
-// The "Connect printer" card for Bluetooth / USB on the Printer settings pane.
-window.paintPrinterDeviceCard = function () {
-  var modeSel = document.getElementById('printerModeSelect');
-  var card = document.getElementById('printerDeviceFields');
-  if (!modeSel || !card || !window.rgPrinter) return;
-  var mode = modeSel.value, bt = mode === 'bluetooth', p = window.rgPrinter, info = p.info();
-  var mine = info.savedKind === mode, on = mine && p.isConnected(mode);
-  var set = function (id, fn) { var el = document.getElementById(id); if (el) fn(el); };
-  set('printerDevIcon', function (el) { el.textContent = bt ? 'bluetooth' : 'usb'; el.parentNode.classList.toggle('on', on); });
-  set('printerDevName', function (el) { el.textContent = mine && info.name ? info.name : 'No printer connected yet'; });
-  set('printerDevState', function (el) {
-    el.textContent = !p.supported[mode]
-      ? (bt ? 'This browser can\'t reach Bluetooth printers. Open the dashboard in Chrome or Edge (Android, Windows, Mac). Not on iPhone / iPad.' : 'Needs Chrome or Edge on a computer.')
-      : on ? 'Connected. Bills and KOTs print straight away.' + (p.route() && p.route().of > 1 ? ' (Way ' + p.route().at + ' of ' + p.route().of + ')' : '')
-      : info.lastError ? 'Last try: ' + info.lastError
-      : mine && info.state === 'connecting' ? 'Connecting…'
-      : mine ? 'Saved, but not connected right now. Turn the printer on, then tap Reconnect.'
-      : (bt ? 'Turn the printer on, tap Connect and pick it from the list.' : 'Plug the printer in (or pair it in Windows Bluetooth settings), tap Connect and pick its port.');
-  });
-  set('printerConnectBtn', function (el) {
-    el.disabled = !p.supported[mode];
-    el.innerHTML = '<span class="material-symbols-rounded">' + (on ? 'swap_horiz' : 'link') + '</span>' + (on ? 'Change printer' : mine ? 'Reconnect' : 'Connect printer');
-  });
-  set('printerForgetBtn', function (el) { el.style.display = mine ? '' : 'none'; });
-  set('printerNextWayBtn', function (el) { el.style.display = on && p.route() && p.route().of > 1 ? '' : 'none'; });
-  set('printerBaudField', function (el) { el.style.display = bt ? 'none' : ''; });
-};
-
-window.connectPrinterFromSettings = async function () {
-  var modeSel = document.getElementById('printerModeSelect');
-  if (!modeSel || !window.rgPrinter) return;
-  var mode = modeSel.value, p = window.rgPrinter;
-  // the printer is picked for the mode on screen, so keep that mode
-  window.savePrinterSettings(getLivePrinterSettings());
-  // straight to the browser's list: it only opens right after the tap, so nothing may come first
-  await p.pick(mode);
-  window.paintPrinterDeviceCard();
-};
-
-window.copyPrinterLog = function (btn) {
-  var text = window.rgPrinter ? window.rgPrinter.logText() : '';
-  if (!text) return;
-  var done = function () { var i = btn.querySelector('.material-symbols-rounded'); if (i) { i.textContent = 'check'; setTimeout(function () { i.textContent = 'content_copy'; }, 1400); } };
-  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done);
-};
-
-window.forgetPrinterFromSettings = async function () {
-  if (!window.rgPrinter) return;
-  await window.rgPrinter.forget();
-  window.paintPrinterDeviceCard();
-};
+/* ── saving ── */
 
 window.savePrinterSettingsForm = function (quiet) {
-  var widthSel = document.getElementById('printerWidthSelect');
-  var modeSel = document.getElementById('printerModeSelect');
-  var ipInput = document.getElementById('printerNetworkIp');
-  var portInput = document.getElementById('printerNetworkPort');
-  var baudSel = document.getElementById('printerSerialBaud');
-  if (!widthSel || !modeSel) return;
+  if (!document.getElementById('printerCountSelect')) return;
+  var two = rgFormCount() === 2;
+  var patch = {};
+  var read = function (n, base, dflt) { var el = rgEl(n, base); return el ? el.value : dflt; };
 
-  window.savePrinterSettings({
-    widthMM: parseInt(widthSel.value, 10) === 58 ? 58 : 80,
-    mode: window.normalizePrinterMode(modeSel.value),
-    networkIp: ipInput.value.trim(),
-    networkPort: parseInt(portInput.value, 10) || 9100,
-    serialBaud: (baudSel && parseInt(baudSel.value, 10)) || 9600
+  [1, 2].forEach(function (n) {
+    var sfx = n === 2 ? '2' : '';
+    patch['mode' + sfx] = window.normalizePrinterMode(read(n, 'printerModeSelect', 'browser'));
+    patch['widthMM' + sfx] = parseInt(read(n, 'printerWidthSelect', 80), 10) === 58 ? 58 : 80;
+    patch['networkIp' + sfx] = String(read(n, 'printerNetworkIp', '')).trim();
+    patch['networkPort' + sfx] = parseInt(read(n, 'printerNetworkPort', 9100), 10) || 9100;
+    patch['serialBaud' + sfx] = parseInt(read(n, 'printerSerialBaud', 9600), 10) || 9600;
   });
-  // the kitchen's own printer
-  var kotSel = document.getElementById('kotPrintSelect');
-  if (kotSel) {
-    var kotIp = (document.getElementById('kotNetworkIp') || {}).value || '';
-    kotIp = kotIp.trim();
-    var val = document.getElementById('kotModeSelect').value;
-    window.savePrinterSettings({
-      // the kitchen's own network printer needs its address; without one its tickets print at the till
-      kotPrint: kotSel.value === 'network' && !kotIp ? 'same' : kotSel.value,
-      kotMode: val === 'bluetooth' ? 'bluetooth' : 'serial',
-      kotWidthMM: parseInt(document.getElementById('kotWidthSelect').value, 10) === 58 ? 58 : 80,
-      kotSerialBaud: parseInt(document.getElementById('kotSerialBaud').value, 10) || 9600,
-      kotNetworkIp: kotIp,
-      kotNetworkPort: parseInt(document.getElementById('kotNetworkPort').value, 10) || 9100
-    });
-    if (kotSel.value === 'network' && !kotIp) { kotSel.value = 'same'; window.showKitchenPrinterFields(); }
-  }
-  var barSel = document.getElementById('barPrintSelect');
-  if (barSel) {
-    var barIp = document.getElementById('barNetworkIp').value.trim();
-    // the bar's own printer needs its address; without one its tickets print on the printer above
-    window.savePrinterSettings({ barPrint: barSel.value === 'network' && !barIp ? 'same' : barSel.value, barNetworkIp: barIp, barNetworkPort: parseInt(document.getElementById('barNetworkPort').value, 10) || 9100 });
-    if (barSel.value === 'network' && !barIp) { barSel.value = 'same'; window.showBarPrinterFields(); }
-  }
-  // a Bluetooth / USB printer picked before: open it now rather than at the first bill. The till's
+
+  RG_JOBS.forEach(function (j) {
+    // one printer: it prints everything, so there is nothing to read off the hidden tick boxes
+    patch[j.field] = two ? rgJobPrinter(j.key) : 1;
+  });
+
+  window.savePrinterSettings(patch);
+
+  // a Bluetooth / USB printer picked before: open it now rather than at the first bill. Printer 1
   // first, so two printers of the same model keep the order they were set up in.
   if (window.rgPrinter) window.rgPrinter.reconnect().then(function () { if (window.rgKitchenPrinter) window.rgKitchenPrinter.reconnect(); });
-  window.paintKitchenPrinterCard();
+  window.paintPrinterJobsHint();
+  window.paintPrinterStatus();
 
   if (quiet) return;
   var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
   showMsg('Printer settings saved', 'success');
 };
 
-// Reads the printer settings form's current values directly, so Test Print
-// reflects whatever is selected right now even if "Save" hasn't been
-// clicked yet. Falls back to the saved settings if the form isn't on the
-// current page.
-function getLivePrinterSettings() {
-  var widthSel = document.getElementById('printerWidthSelect');
-  var modeSel = document.getElementById('printerModeSelect');
-  if (!widthSel || !modeSel) return window.getPrinterSettings();
+/* ── test print ── */
 
-  var ipInput = document.getElementById('printerNetworkIp');
-  var portInput = document.getElementById('printerNetworkPort');
-  var baudSel = document.getElementById('printerSerialBaud');
-  return {
-    widthMM: parseInt(widthSel.value, 10) === 58 ? 58 : 80,
-    mode: window.normalizePrinterMode(modeSel.value),
-    networkIp: ipInput ? ipInput.value.trim() : '',
-    networkPort: (portInput && parseInt(portInput.value, 10)) || 9100,
-    serialBaud: (baudSel && parseInt(baudSel.value, 10)) || 9600
-  };
-}
-
-// Prints (or previews) a sample receipt using whatever printer settings are
-// currently selected in the form, so paper width / connection mode can be
-// verified without a real order - and without owning a printer, via the
-// browser preview or the bundled virtual_printer_server.php for Network mode.
-window.testPrintReceipt = async function () {
-  var settings = getLivePrinterSettings();
-  window.savePrinterSettings(settings); // Test Print always reflects (and locks in) what's on screen right now
+/** A sample bill on printer n, using whatever is on screen right now, saved or not. */
+window.testPrintPrinter = async function (n) {
+  var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+  window.savePrinterSettingsForm(true);
+  var p = window.getPrinterN(n);
   var currency = window.globalCurrencySymbol || '₹';
-  var restaurantNameEl = document.getElementById('profileRestaurantName');
-  var restaurantName = (restaurantNameEl && restaurantNameEl.textContent && restaurantNameEl.textContent !== 'Loading...')
-    ? restaurantNameEl.textContent
-    : 'Your Restaurant';
+  var nameEl = document.getElementById('profileRestaurantName');
+  var restaurantName = (nameEl && nameEl.textContent && nameEl.textContent !== 'Loading...') ? nameEl.textContent : 'Your Restaurant';
 
-  // a sample bill in the same layout real bills print in (the phone app's)
+  var mine = RG_JOBS.filter(function (j) { return window.getPrinterSettings()[j.field] === n; }).map(function (j) { return j.label; });
   var builder = window.buildBillEscPos({
-    charWidth: window.getPrinterCharWidth(settings.widthMM),
+    charWidth: window.getPrinterCharWidth(p.widthMM),
     restaurantName: restaurantName,
-    address: '123 Sample Street, City',
-    phone: '+91 98765 43210',
     billNo: 'TEST',
     createdAt: new Date(),
-    billTo: 'Test print (' + settings.widthMM + 'mm, ' + window.printerModeLabel(settings.mode) + ')',
-    items: [
-      { name: 'Paneer Butter Masala', quantity: 2, rate: 100 },
-      { name: 'Butter Naan', quantity: 1, rate: 50 }
-    ],
-    subtotal: 250,
-    total: 250,
-    paymentMethod: 'Cash',
-    notes: ['If this lines up, you are ready to print!']
+    billTo: 'Printer ' + n + ' · ' + p.widthMM + 'mm · ' + window.printerModeLabel(p.mode),
+    items: [{ name: 'Paneer Butter Masala', quantity: 2, rate: 100 }, { name: 'Butter Naan', quantity: 1, rate: 50 }],
+    subtotal: 250, total: 250, paymentMethod: 'Cash',
+    notes: [mine.length ? 'This printer prints: ' + mine.join(', ') : 'Nothing is set to print on this one yet.']
   });
-  var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
 
-  // The preview renders the exact bytes a real printer would receive as
-  // monospace text, at the configured paper width - the most accurate
-  // preview possible without physical hardware.
-  var plainText = builder.toPlainText();
   var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Test Print</title><style>' +
-    window.getThermalReceiptCSS(settings.widthMM) +
+    window.getThermalReceiptCSS(p.widthMM) +
     'pre { font-family:"Courier New",Courier,monospace; white-space:pre-wrap; word-break:break-word; }' +
-    '</style></head><body><pre>' + escapeHtml(plainText) + '</pre></body></html>';
-  var preview = function () { showPrintPreview('Test Print (' + settings.widthMM + 'mm)', html); };
+    '</style></head><body><pre>' + escapeHtml(builder.toPlainText()) + '</pre></body></html>';
+  var preview = function () { showPrintPreview('Test Print (printer ' + n + ', ' + p.widthMM + 'mm)', html); };
 
-  if (settings.mode === 'network') {
-    const sent = await window.printDirect(builder);
-    if (sent) showMsg('Test print sent to ' + settings.networkIp + ':' + settings.networkPort + '. Check your printer (or the virtual printer terminal).', 'success');
-    else preview();
+  if (p.mode === 'browser') { preview(); return; }
+  if (p.mode === 'network') {
+    var ok = await window.printViaNetwork(builder, { ip: p.networkIp, port: p.networkPort, name: 'printer ' + n });
+    showMsg(ok ? 'Test print sent to ' + p.networkIp + ':' + p.networkPort + '.' : 'Could not reach that printer. Showing the preview.', ok ? 'success' : 'error');
+    if (!ok) preview();
     return;
   }
-
-  // Bluetooth / USB: the preview opens at once; the test also goes to the printer when it's
-  // connected. Test print never opens the pairing window (that's the Connect printer button).
-  if (settings.mode === 'bluetooth' || settings.mode === 'serial') {
+  var ch = n === 2 ? window.rgKitchenPrinter : window.rgPrinter;
+  if (!ch.isConnected(ch.mode()) && !(await ch.pick(ch.mode()))) { preview(); return; }
+  var bytes = window.rgEscPosBytes ? window.rgEscPosBytes(builder) : builder.toUint8Array();
+  try {
+    await ch.write(bytes);
+    showMsg('Test print sent to printer ' + n + '.', 'success');
+  } catch (e) {
+    showMsg('Printer ' + n + ' did not take it: ' + (e && e.message ? e.message : 'no answer') + '. Check the Printer log.', 'error');
     preview();
-    var p = window.rgPrinter;
-    if (p && p.isConnected(settings.mode)) {
-      window.printDirect(builder, null, { wait: true }).then(function (ok) {
-        var r = p.route();
-        if (ok) showMsg('Test sent to ' + (p.info().name || 'your printer') + (r && r.of > 1 ? '. Nothing came out? Tap "Try another way".' : '.'), 'success');
-        else { var box = document.getElementById('printerLogBox'); if (box) box.open = true; }
-        if (window.paintPrinterDeviceCard) window.paintPrinterDeviceCard();
-      });
-    } else {
-      showMsg('Printer not connected. Tap "Connect printer" first, then Test print.', 'info');
-      if (p) p.reconnect();
-    }
-    return;
   }
-
-  preview();
+  window.paintPrinterCard(n);
+  window.paintPrinterStatus();
 };
+
+/** The old header button and anything else that called it: printer 1's test. */
+window.testPrintReceipt = function () { return window.testPrintPrinter(1); };
 
 // "Try another way": the test went out but nothing printed. Printers differ in how they take
 // data, so send it the next way; the way that prints is remembered for this printer.
@@ -11788,9 +11698,9 @@ window.printKOT = async function(kotId, onClose, opts) {
     const isBot = kot.station === 'bar';
     const label = isBot ? 'BOT' : 'KOT';
     const accent = isBot ? '#6d28d9' : '#dc2626';
-    // "Don't print" bar tickets: the bar reads it on screen, so nothing prints by itself — but
-    // the Print button still does, on whatever prints the kitchen's tickets
-    const botOff = isBot && window.getBarPrintRoute() === 'none';
+    // this device does not print bar tickets: nothing prints by itself — but the Print button
+    // still does, on whatever prints the kitchen's tickets here
+    const botOff = isBot && window.rgPrinterForJob('bot') === 0;
     if (botOff && opts && opts.auto) { if (typeof onClose === 'function') onClose(); return; }
 
     // Fetch restaurant info

@@ -547,6 +547,15 @@
 .st-printer-txt b { color: var(--sx-ink); font-size: .92rem; }
 .st-printer-txt small { color: var(--sx-muted); font-size: .78rem; line-height: 1.4; }
 .st-printer-acts { display: flex; gap: 8px; }
+/* "What does it print?" — a job belongs to one printer, so these read as a row of switches */
+.st-jobrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.st-job { flex: 1 1 170px; display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px; border: 1.5px solid var(--sx-line, #e5e7eb); border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .15s, background .15s; }
+.st-job:hover { border-color: #c7d2fe; }
+.st-job input { flex: none; margin-top: 2px; width: 17px; height: 17px; accent-color: #2563eb; cursor: pointer; }
+.st-job b { display: block; color: var(--sx-ink); font-size: .88rem; }
+.st-job small { display: block; margin-top: 1px; color: var(--sx-muted); font-size: .76rem; }
+.st-job:has(input:checked) { border-color: #2563eb; background: #eff6ff; }
+
 /* "Right now on this computer" — one row per printer, green when it is really connected */
 .st-pstat-card .st-card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .st-pstat { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
