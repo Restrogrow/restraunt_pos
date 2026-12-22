@@ -233,7 +233,10 @@
         var perm = Notification.permission;
         if (perm !== 'granted') perm = await Notification.requestPermission();
         if (perm !== 'granted') { paintAlerts(btn, 'off'); if (!silent) S.toast('Alerts are blocked. Allow notifications for this site in your browser settings.', 'warning', { duration: 6000 }); return; }
-        var reg = await navigator.serviceWorker.register('../website/sw.php?v=11', { scope: '../' });
+        // the same URL the dashboard registers (window.RG_SW_VERSION, set by the page from
+        // includes/sw_version.php). Two different ones in one scope kept replacing each other, so
+        // a counter and a kitchen display on the same machine fought over the worker.
+        var reg = await navigator.serviceWorker.register('../website/sw.php?v=' + (window.RG_SW_VERSION || 11), { scope: '../' });
         reg = await navigator.serviceWorker.ready;
         var sub = await reg.pushManager.getSubscription();
         if (!sub) {

@@ -522,6 +522,7 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
         </div>
     </div>
 
+    <script><?php require_once __DIR__ . "/../includes/sw_version.php"; ?>window.RG_SW_VERSION = <?php echo rgServiceWorkerVersion(); ?>;</script>
     <script src="../assets/js/staff-common.js?v=<?php echo $v('js/staff-common.js'); ?>"></script>
     <script src="../assets/js/staff-calls.js?v=<?php echo $v('js/staff-calls.js'); ?>"></script>
     <script src="../assets/js/staff-kds.js?v=<?php echo $v('js/staff-kds.js'); ?>"></script>

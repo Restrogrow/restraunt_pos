@@ -416,6 +416,7 @@ $initials = strtoupper(mb_substr($name_parts[0] ?? 'W', 0, 1) . (count($name_par
         <button type="button" class="st-tb" data-tab="pos"><span class="material-symbols-rounded">point_of_sale</span>POS</button>
     </nav>
 
+    <script><?php require_once __DIR__ . "/../includes/sw_version.php"; ?>window.RG_SW_VERSION = <?php echo rgServiceWorkerVersion(); ?>;</script>
     <script src="../assets/js/staff-common.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/staff-common.js'); ?>"></script>
     <script src="../assets/js/staff-calls.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/staff-calls.js'); ?>"></script>
     <script>
