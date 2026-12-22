@@ -971,10 +971,23 @@ try {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
                 }
                 
-                $stmt = $conn->prepare("SELECT id, addon_name, addon_price, addon_image, is_available FROM meal_addons WHERE restaurant_id = :rid AND is_available = 1 ORDER BY addon_name ASC");
+                // addon_scope + meal_addon_items (config/addon_tables.php)
+                require_once __DIR__ . '/../config/addon_tables.php';
+                ensureAddonScopeSchema($conn);
+
+                $stmt = $conn->prepare("SELECT id, addon_name, addon_price, " . addonScopeSelect($conn) . ", addon_image, is_available FROM meal_addons WHERE restaurant_id = :rid AND is_available = 1 ORDER BY addon_name ASC");
                 $stmt->execute([':rid' => $restaurantId]);
                 $addons = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                
+
+                // Item-specific add-ons carry the dishes they belong to (menu.php
+                // offers them on the dish, cart.php keeps them off the order list).
+                $addonLinks = addonItemLinks($conn, (string)$restaurantId);
+                foreach ($addons as &$addonRow) {
+                    $addonRow['addon_scope'] = ($addonRow['addon_scope'] ?? 'order') === 'item' ? 'item' : 'order';
+                    $addonRow['item_ids'] = $addonRow['addon_scope'] === 'item' ? array_values($addonLinks[(int)$addonRow['id']] ?? []) : [];
+                }
+                unset($addonRow);
+
                 echo json_encode([
                     'success' => true,
                     'data' => $addons,

@@ -1731,14 +1731,17 @@ function renderGlobalAddons() {
   // Hide the whole "Add-ons" card when this restaurant hasn't configured
   // any add-ons at all, instead of showing an empty upsell section.
   var cardEl = document.getElementById('cartAddonCard');
-  if (cardEl) cardEl.style.display = addonsList.length > 0 ? '' : 'none';
+  // Item-specific add-ons (addon_scope 'item') belong to their dish, not to the
+  // order, so they never show up here — only the order-wide ones do.
+  var orderWide = addonsList.filter(function(a) { return a.addon_scope !== 'item'; });
+  if (cardEl) cardEl.style.display = orderWide.length > 0 ? '' : 'none';
   var sym = getCurrency();
   var html = '';
   // Each add-on is a tick box: ticked when it's on the order, a tap adds or removes it
   var shown = {};
-  if (addonsList.length > 0) {
-    for (var i = 0; i < addonsList.length; i++) {
-      var a = addonsList[i];
+  if (orderWide.length > 0) {
+    for (var i = 0; i < orderWide.length; i++) {
+      var a = orderWide[i];
       if (a.is_available == 0) continue;
       var aName = a.addon_name || a.name || 'Add-on';
       var aPrice = parseFloat(a.addon_price || a.price || 0);

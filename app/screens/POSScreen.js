@@ -72,7 +72,9 @@ export default function POSScreen({ route }) {
   const [tables, setTables] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [coupons, setCoupons] = useState([]);
-  const [addons, setAddons] = useState([]);   // Menu › Add-ons: [{id, name, price}]
+  // Menu › Add-ons: [{id, name, price, scope, items}]. scope 'order' is offered on
+  // every dish and on its own; 'item' only on the dishes it was tied to.
+  const [addons, setAddons] = useState([]);
   const [combos, setCombos] = useState([]);   // Offers › Combos on sale now
 
   const [search, setSearch] = useState('');
@@ -138,7 +140,10 @@ export default function POSScreen({ route }) {
       apiGet('/api/combos_admin.php?view=pos').catch(() => null),
     ])
       .then(([miRes, tRes, pmRes, cpRes, adRes, cbRes]) => {
-        setAddons(adRes?.success ? (adRes.data || []).map((a) => ({ id: Number(a.id), name: a.addon_name, price: Number(a.addon_price) || 0 })) : []);
+        setAddons(adRes?.success ? (adRes.data || []).map((a) => ({
+          id: Number(a.id), name: a.addon_name, price: Number(a.addon_price) || 0,
+          scope: a.addon_scope === 'item' ? 'item' : 'order', items: (a.item_ids || []).map(Number),
+        })) : []);
         setCombos(cbRes?.success ? cbRes.combos || [] : []);
         setMenuItems(miRes?.success ? miRes.data || [] : []);
         setTables(tRes?.success ? tRes.data || [] : []);
@@ -369,6 +374,9 @@ export default function POSScreen({ route }) {
   };
 
   // ── add-ons and combos in the cart ──
+  // what may go on one dish, and what may be ordered on its own
+  const addonsForLine = (c) => addons.filter((a) => a.scope !== 'item' || a.items.includes(Number(c?.id)));
+  const orderAddons = addons.filter((a) => a.scope !== 'item');
   // Add-ons on a dish line, for every unit or split off one unit; an identical line merges back.
   const saveLineAddons = (line, picked, scope) => {
     setCart((prev) => {
@@ -1063,14 +1071,14 @@ export default function POSScreen({ route }) {
                   <Ionicons name="trash-outline" size={16} color={colors.danger} />
                 </Pressable>
               </View>
-              {!c.isAddon && !c.isCombo && ((c.addons || []).length || addons.length) ? (
+              {!c.isAddon && !c.isCombo && ((c.addons || []).length || addonsForLine(c).length) ? (
                 <View style={styles.addonRow}>
                   {(c.addons || []).map((a) => (
                     <View key={a.id} style={styles.addonChip}>
                       <Text style={styles.addonChipText}>+ {a.name} {money(a.price, currency)}</Text>
                     </View>
                   ))}
-                  {addons.length ? (
+                  {addonsForLine(c).length ? (
                     <Pressable style={styles.addonAdd} onPress={() => setAddonLine(c)} hitSlop={4}>
                       <Ionicons name="add-circle-outline" size={15} color={colors.primary} />
                       <Text style={styles.addonAddText}>{(c.addons || []).length ? 'Change' : 'Add-on'}</Text>
@@ -1081,11 +1089,11 @@ export default function POSScreen({ route }) {
               </View>
               );
             })}
-            {addons.length && cart.length ? (
+            {orderAddons.length && cart.length ? (
               <>
                 <Text style={styles.fieldLabel}>Add to the order</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                  {addons.map((a) => (
+                  {orderAddons.map((a) => (
                     <PressableScale key={a.id} feedback="select" style={styles.orderAddon} onPress={() => addOrderAddon(a)}>
                       <Ionicons name="add" size={14} color={colors.primary} />
                       <Text style={styles.orderAddonText}>{a.name} · {money(a.price, currency)}</Text>
@@ -1245,7 +1253,7 @@ export default function POSScreen({ route }) {
           inline
           visible={!!addonLine}
           line={addonLine}
-          addons={addons}
+          addons={addonsForLine(addonLine)}
           currency={currency}
           onClose={() => setAddonLine(null)}
           onSave={(picked, scope) => saveLineAddons(addonLine, picked, scope)}

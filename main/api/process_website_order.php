@@ -692,6 +692,9 @@ billRulesEnsure($conn);
 // first order. Made before the transaction: its tables / columns may be created now.
 require_once __DIR__ . '/../config/table_session.php';
 tsEnsure($conn);
+// Add-on scope (whole order vs certain dishes). Also before the transaction: DDL would commit it.
+require_once __DIR__ . '/../config/addon_tables.php';
+ensureAddonScopeSchema($conn);
 $tableSession = null;
 if ($order_type === 'Dine-in' && $table_id !== null && empty($roomService)) {
     try { $tableSession = tsCurrent($conn, (string)$restaurant_id, (int)$table_id, true); } catch (Throwable $e) { error_log('table session: ' . $e->getMessage()); }
@@ -812,14 +815,19 @@ $conn->beginTransaction();
     }
     $addonIds = array_values(array_unique($addonIds));
 
+    // Which add-ons are for the whole order and which belong to certain dishes
+    // only (config/addon_tables.php) — an item add-on may only be charged on a
+    // dish it was tied to, and never as an order add-on.
     $addonsById = [];
+    $addonItemLinks = [];
     if (!empty($addonIds)) {
         $placeholders = implode(',', array_fill(0, count($addonIds), '?'));
-        $addonStmt = $conn->prepare("SELECT id, addon_name, addon_price, is_available FROM meal_addons WHERE id IN ($placeholders) AND restaurant_id = ? AND is_available = 1");
+        $addonStmt = $conn->prepare("SELECT id, addon_name, addon_price, " . addonScopeSelect($conn) . ", is_available FROM meal_addons WHERE id IN ($placeholders) AND restaurant_id = ? AND is_available = 1");
         $addonStmt->execute(array_merge($addonIds, [$restaurant_id]));
         foreach ($addonStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $addonsById[(int)$row['id']] = $row;
         }
+        $addonItemLinks = addonItemLinks($conn, (string)$restaurant_id, $addonIds);
     }
     // --- End batch-fetch ---
 
@@ -932,6 +940,11 @@ $conn->beginTransaction();
                     continue;
                 }
                 $dbAddon = $addonsById[$addonId] ?? null;
+                if ($dbAddon && !addonFitsItem($dbAddon, $menuItemId, $addonItemLinks)) {
+                    // an "only certain items" add-on sent with a dish it isn't for
+                    error_log("Addon validation: addon id={$addonId} is not offered with item {$menuItemId} (restaurant {$restaurant_id})");
+                    $dbAddon = null;
+                }
                 if ($dbAddon) {
                     // Use the DB price — ignore whatever the client sent
                     // Multiply by item quantity so addon costs scale with the order
@@ -1011,6 +1024,11 @@ $conn->beginTransaction();
             $gQty = min(50, (int)($gAddon['quantity'] ?? 1));
             if ($gAddonId <= 0 || $gQty <= 0) continue;
             $dbAddon = $addonsById[$gAddonId] ?? null;
+            if ($dbAddon && !addonIsOrderWide($dbAddon)) {
+                // an "only certain items" add-on can't be ordered on its own
+                error_log("Global addon validation: addon id={$gAddonId} is item-specific (restaurant {$restaurant_id})");
+                $dbAddon = null;
+            }
             if ($dbAddon) {
                 $gPrice = (float)$dbAddon['addon_price'];
                 $verifiedGlobalAddons[] = [

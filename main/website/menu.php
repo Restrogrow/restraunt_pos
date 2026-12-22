@@ -902,6 +902,19 @@ body.has-ms-hint .offer-bubble { bottom: 140px; }
 .sheet-opt-price s { margin-right: 6px; color: #9ca3af; font-weight: 500; font-size: 12px; }
 .sheet-opt-off { font-size: 12px; color: #9ca3af; }
 .sheet-opt.disabled { opacity: 0.5; cursor: not-allowed; }
+/* Add-ons tied to one dish (addon_scope 'item'): ticked inside the dish's sheet */
+.sheet-addons { margin: 16px 0 6px; }
+.sheet-addons-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.sheet-addons-h b { font-size: 14px; font-weight: 700; color: #1f2937; }
+.sheet-addons-h small { font-size: 11.5px; color: #9ca3af; }
+.sheet-addons-list { border: 1px solid #eee; border-radius: 14px; overflow: hidden; }
+.sheet-addon { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-top: 1px solid #f1f1f1; font-size: 14px; cursor: pointer; }
+.sheet-addon:first-child { border-top: 0; }
+.sheet-addon input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--primary-red, #e53935); }
+.sheet-addon .sa-name { flex: 1; min-width: 0; font-weight: 600; color: #1f2937; }
+.sheet-addon .sa-price { font-weight: 700; color: var(--primary-red, #e53935); white-space: nowrap; }
+.sheet-addon.on { background: #fff7f5; }
+.sheet-addons-hint { margin-top: 7px; font-size: 11.5px; color: #9ca3af; }
 .sheet-add-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Price + ADD on one line in the dish details */
 .sheet-price-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 6px; }
@@ -1514,14 +1527,35 @@ var currentSubcategoryId = null;
 var addonsList = [];
 
 // --- Add-on System ---
+// An add-on is either for the whole order (addon_scope 'order': the Add-ons
+// section, orderable on its own — how add-ons have always worked) or only for
+// the dishes it was tied to (addon_scope 'item': offered inside those dishes'
+// sheets, charged per plate). See config/addon_tables.php.
 function fetchAddons() {
   var rid = window.websiteRestaurantId || 'RES001';
   fetch(apiUrl('getAddons')).then(function(r){return r.json()}).then(function(data){
     if (data.success && data.data) {
       addonsList = data.data;
       updateAddonsNavButton();
+      // a sheet opened before the add-ons landed still gets its section
+      if (sheetItemId) refreshSheetAddons();
     }
   }).catch(function(){});
+}
+
+// Add-ons orderable on their own (the Add-ons category)
+function orderWideAddons() {
+  return addonsList.filter(function(a){ return a.addon_scope !== 'item' && a.is_available != 0; });
+}
+
+// Add-ons offered with one dish
+function addonsForItem(itemId) {
+  var id = parseInt(itemId, 10);
+  return addonsList.filter(function(a) {
+    if (a.addon_scope !== 'item' || a.is_available == 0) return false;
+    var ids = (a.item_ids || []).map(Number);
+    return ids.indexOf(id) > -1;
+  });
 }
 
 function getSelectedAddons() {
@@ -1990,7 +2024,31 @@ function removeFromCart(itemId, varIdx) {
 }
 
 function saveCart() {
+  pruneItemAddons();
   try { localStorage.setItem('dvaniCart', JSON.stringify(cartItems)); } catch(e) {}
+}
+
+// Drop _itemAddons for dishes no longer in the cart, so a dish removed and added
+// again doesn't come back with yesterday's add-ons. The dish whose sheet is open
+// is left alone: its add-ons are ticked before it reaches the cart.
+function pruneItemAddons() {
+  var all = getSelectedAddons();
+  var keys = Object.keys(all);
+  if (!keys.length) return;
+  var open = null;
+  if (sheetItemId) {
+    var si = getSheetItem();
+    open = si ? sheetCartKey(si) : String(sheetItemId);
+  }
+  var changed = false;
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (k === open) continue;
+    var raw = cartItems[k];
+    var qty = typeof raw === 'number' ? raw : (raw && typeof raw === 'object' ? (raw.qty || 0) : 0);
+    if (qty <= 0) { delete all[k]; changed = true; }
+  }
+  if (changed) saveSelectedAddons(all);
 }
 // combos (rg-combos.js) add to this page's cart through here
 window.rgCart = { get: function () { return cartItems; }, save: saveCart, refresh: function () { if (typeof updateCheckoutBar === 'function') updateCheckoutBar(); } };
@@ -2036,7 +2094,7 @@ function updateCheckoutBar() {
         var hasVar = item && item.has_variations && item.variations && item.variations.length > 0;
         if (!hasVar) {
           totalQty += raw;
-          totalPrice += parseFloat(item.base_price || item.price || 0) * raw;
+          totalPrice += (parseFloat(item.base_price || item.price || 0) + getAddonTotalForItem(key)) * raw;
         }
       }
     } else if (raw && typeof raw === 'object') {
@@ -2045,7 +2103,8 @@ function updateCheckoutBar() {
         totalPrice += (raw.addonPrice || 0) * (raw.qty || 0);
       } else {
         totalQty += raw.qty || 0;
-        totalPrice += (raw.varPrice || 0) * (raw.qty || 0);
+        // add-ons ticked on the dish are per plate (cart.php and the order server agree)
+        totalPrice += ((raw.varPrice || 0) + getAddonTotalForItem(key)) * (raw.qty || 0);
       }
     }
   }
@@ -2462,6 +2521,10 @@ function showItemDetail(itemId) {
     var displayDesc = descFmt === 'br' ? safeDesc.replace(/\n/g, '<br>') : safeDesc;
     html += '<div class="product-sheet-desc">' + displayDesc + '</div>';
   }
+  // Add-ons for this dish. Dishes with sizes get them in the size step instead,
+  // where the chosen size decides which cart key the ticks belong to.
+  if (!hasVariants) html += sheetAddonsHtml(item);
+
   // Nutritional info + What's inside (rg-nutrition.js, shared with the Home page)
   if (window.RGNutrition) html += window.RGNutrition.html(item);
 
@@ -2509,43 +2572,79 @@ function selectVariant(idx) {
     chips[i].classList.toggle('selected', i === idx);
   }
 
+  refreshSheetAddons();   // each size keeps its own add-on ticks
   var varPrice = parseFloat(item.variations[idx].variation_price || item.variations[idx].price || 0);
   updateSheetPrice(varPrice, item.id);
 }
 
-function toggleAddonChip(itemId, addonId, addonName, addonPrice) {
-  var key = String(itemId);
-  // Determine the actual cart key for this item
+/* ── Add-ons tied to this dish ──────────────────────────────────────────────
+   Only add-ons the restaurant marked "Only certain items" and tied to this dish
+   show here; the order-wide ones stay in the Add-ons category. Ticks are kept
+   per cart key in _itemAddons, so a dish with sizes keeps a separate set per
+   size — which is why dishes with sizes get the section in the size step. */
+function sheetAddonsHtml(item) {
+  var mine = addonsForItem(item.id);
+  if (!mine.length) return '';
+  var key = sheetCartKey(item);
+  var picked = {};
+  getAddonsForItemKey(key).forEach(function(a) { picked[a.id] = true; });
+  var html = '<div class="sheet-addons" id="sheetAddons">' +
+    '<div class="sheet-addons-h"><b>Add-ons</b><small>Added to each plate</small></div>' +
+    '<div class="sheet-addons-list">';
+  for (var i = 0; i < mine.length; i++) {
+    var a = mine[i];
+    var nm = a.addon_name || a.name || 'Add-on';
+    var pr = parseFloat(a.addon_price || a.price || 0);
+    html += '<label class="sheet-addon' + (picked[a.id] ? ' on' : '') + '">' +
+      '<input type="checkbox"' + (picked[a.id] ? ' checked' : '') + ' onchange="toggleSheetAddon(' + a.id + ', this.checked, this)">' +
+      '<span class="sa-name">' + escapeHtml(nm) + '</span>' +
+      '<span class="sa-price">+' + formatPrice(pr) + '</span>' +
+    '</label>';
+  }
+  return html + '</div></div>';
+}
+
+// Re-draws the section in place (after a size change, or once the add-ons load)
+function refreshSheetAddons() {
+  var box = document.getElementById('sheetAddons');
   var item = getSheetItem();
-  if (item && item.has_variations && item.variations && item.variations.length > 0) {
-    if (selectedVariant !== null) {
-      key = itemId + '_v' + selectedVariant;
-    } else {
-      // No variant selected yet, can't add add-ons
-      return;
-    }
+  if (!item) return;
+  var fresh = sheetAddonsHtml(item);
+  if (box) {
+    if (fresh) box.outerHTML = fresh; else box.remove();
+    return;
   }
-  
-  var chip = document.querySelector('.variant-chip[data-addon-id="' + addonId + '"]');
-  if (!chip) return;
-  var currentlySelected = chip.classList.contains('selected');
-  
-  if (currentlySelected) {
-    chip.classList.remove('selected');
-    updateAddonForItem(key, addonId, addonName, addonPrice, false);
-  } else {
-    chip.classList.add('selected');
-    updateAddonForItem(key, addonId, addonName, addonPrice, true);
-  }
-  
-  // Update the displayed price to include add-ons
-  var itemPrice = 0;
-  if (item && item.has_variations && item.variations && item.variations.length > 0 && selectedVariant !== null) {
-    itemPrice = parseFloat(item.variations[selectedVariant].variation_price || item.variations[selectedVariant].price || 0);
-  } else if (item) {
-    itemPrice = parseFloat(item.base_price || item.price || 0);
-  }
-  updateSheetPrice(itemPrice, itemId);
+  // nothing drawn yet: add it where the sheet has room for it
+  if (!fresh) return;
+  var list = document.querySelector('#productSheetContent .sheet-choose-list');
+  if (list) { list.insertAdjacentHTML('afterend', fresh); return; }
+  var body = document.querySelector('#productSheetContent .product-sheet-body');
+  if (body) body.insertAdjacentHTML('beforeend', fresh);
+}
+
+function toggleSheetAddon(addonId, on, box) {
+  var item = getSheetItem();
+  if (!item) return;
+  var mine = addonsForItem(item.id);
+  var a = null;
+  for (var i = 0; i < mine.length; i++) { if (mine[i].id == addonId) { a = mine[i]; break; } }
+  if (!a) return;
+
+  var hasVar = item.has_variations && item.variations && item.variations.length > 0;
+  if (hasVar && selectedVariant === null) { showToast('Choose a size first'); return; }
+
+  updateAddonForItem(sheetCartKey(item), addonId, a.addon_name || a.name || 'Add-on', parseFloat(a.addon_price || a.price || 0), on);
+
+  var row = box && box.closest ? box.closest('.sheet-addon') : null;
+  if (row) row.classList.toggle('on', !!on);
+
+  var unit = hasVar
+    ? parseFloat(item.variations[selectedVariant].variation_price || item.variations[selectedVariant].price || 0)
+    : parseFloat(item.base_price || item.price || 0);
+  updateSheetPrice(unit, item.id);
+  // the dish may already be in the cart, so the bottom bar has to follow
+  saveCart();
+  updateCheckoutBar();
 }
 
 function updateSheetPrice(basePrice, itemId) {
@@ -2727,7 +2826,7 @@ function openVariantChooser(itemId) {
            : '<span class="sheet-opt-price">' + (vi.original_price ? '<s>' + formatPrice(vi.original_price) + '</s>' : '') + formatPrice(vPrice) + '</span>') +
     '</label>';
   }
-  html += '</div></div>' +
+  html += '</div>' + sheetAddonsHtml(item) + '</div>' +
     sheetAddBarHtml(item.id, first === null);
   document.getElementById('productSheetContent').innerHTML = html;
   if (first !== null) {
@@ -3122,7 +3221,7 @@ function renderSideNav() {
   // is a separate async call from menu load), so this correctly hides it
   // on first paint; updateAddonsNavButton() adds it in afterward without
   // touching the rest of the nav if the fetch turns up any add-ons.
-  if (addonsList.length > 0) {
+  if (orderWideAddons().length > 0) {
     html += '<div class="sub-views">' +
       '<button class="side-nav-btn" data-id="addons">' +
         '<img src="https://cdn-icons-png.flaticon.com/512/3144/3144456.png" alt="Add-ons" loading="lazy"><br>' +
@@ -3141,7 +3240,7 @@ function updateAddonsNavButton() {
   var sideNav = document.getElementById('sideNav');
   if (!sideNav) return;
   var existingBtn = sideNav.querySelector('.side-nav-btn[data-id="addons"]');
-  if (addonsList.length > 0) {
+  if (orderWideAddons().length > 0) {
     if (!existingBtn) {
       var wrap = document.createElement('div');
       wrap.className = 'sub-views';
@@ -3161,7 +3260,7 @@ function updateAddonsNavButton() {
 function renderAddonsGrid() {
   var el = document.getElementById('productGrid');
   var titleEl = document.getElementById('categoryTitle');
-  var availableAddons = addonsList.filter(function(a){ return a.is_available != 0; });
+  var availableAddons = orderWideAddons();
   titleEl.textContent = 'Add-ons (' + availableAddons.length + ')';
   document.getElementById('subcategoryTabs').style.display = 'none';
   

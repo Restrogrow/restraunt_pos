@@ -339,9 +339,16 @@ function handleCreateKOT() {
                     foreach ($item['addons'] as $addon) {
                         $addonId = (int)($addon['id'] ?? 0);
                         if ($addonId <= 0) continue; // skip client-invented addons without IDs
-                        $addonStmt = $conn->prepare("SELECT id, addon_name, addon_price, is_available FROM meal_addons WHERE id = ? AND restaurant_id = ? AND is_available = 1");
+                        require_once __DIR__ . '/../config/addon_tables.php';
+                        ensureAddonScopeSchema($conn);
+                        $addonStmt = $conn->prepare("SELECT id, addon_name, addon_price, " . addonScopeSelect($conn) . ", is_available FROM meal_addons WHERE id = ? AND restaurant_id = ? AND is_available = 1");
                         $addonStmt->execute([$addonId, $restaurant_id]);
                         $dbAddon = $addonStmt->fetch(PDO::FETCH_ASSOC);
+                        // an "only certain items" add-on may only ride on a dish it belongs to
+                        if ($dbAddon && !addonFitsItem($dbAddon, (int)($item['id'] ?? 0), addonItemLinks($conn, (string)$restaurant_id, [$addonId]))) {
+                            error_log("KOT addon validation: addon id={$addonId} is not offered with item " . (int)($item['id'] ?? 0));
+                            $dbAddon = null;
+                        }
                         if ($dbAddon) {
                             $verifiedAddons[] = [
                                 'id'    => (int)$dbAddon['id'],

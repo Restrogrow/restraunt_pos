@@ -50,7 +50,7 @@ function menuExtrasTools(): array
         $t(mcpDef('delete_section', 'Delete a menu section', 'Delete a menu section with its dishes. Dishes never ordered are deleted; dishes that were ordered move to a hidden, switched-off "Removed dishes" section so past orders and sales reports stay complete.',
             ['section_id' => ['type' => 'integer']], ['section_id'], 'delete', 'Deleting the section…', 'Section deleted'),
             'menu:write', ['POST', 'menu/sections/{section_id}/delete']),
-        $t(mcpDef('list_addons', 'Add-ons', 'Add-ons (extras like Extra Cheese) with id, name, price and whether they are on. Add-ons apply to the whole menu.',
+        $t(mcpDef('list_addons', 'Add-ons', 'Add-ons (extras like Extra Cheese) with id, name, price and whether they are on. An add-on is either for the whole order or only for certain dishes (set in Menu > Add-ons).',
             [], [], 'read', 'Reading add-ons…', 'Add-ons loaded'),
             'menu:read', ['GET', 'menu/addons']),
         $t(mcpDef('save_addon', 'Add or edit an add-on', 'Create an add-on (no addon_id) or change one (with addon_id): name, price, on/off.',
@@ -214,10 +214,13 @@ function menuExtrasRun(PDO $conn, array $ctx, string $name, array $a): array
 
         case 'list_addons':
             mxEnsureAddons($conn);
-            $st = $conn->prepare('SELECT id, addon_name, addon_price, is_available FROM meal_addons WHERE restaurant_id = ? ORDER BY addon_name');
+            require_once __DIR__ . '/../../config/addon_tables.php';
+            ensureAddonScopeSchema($conn);
+            $st = $conn->prepare('SELECT id, addon_name, addon_price, is_available, ' . addonScopeSelect($conn) . ' FROM meal_addons WHERE restaurant_id = ? ORDER BY addon_name');
             $st->execute([$rid]);
-            $rows = array_map(fn($r) => ['addon_id' => (int)$r['id'], 'name' => $r['addon_name'], 'price' => (float)$r['addon_price'], 'available' => (int)$r['is_available'] === 1], $st->fetchAll(PDO::FETCH_ASSOC));
-            return [$rows ? implode("\n", array_map(fn($r) => $r['addon_id'] . '. ' . $r['name'] . ' ' . $m($r['price']) . ($r['available'] ? '' : ' (OFF)'), $rows)) : 'No add-ons yet.', ['currency' => $ctx['settings']['currency'], 'addons' => $rows]];
+            $rows = array_map(fn($r) => ['addon_id' => (int)$r['id'], 'name' => $r['addon_name'], 'price' => (float)$r['addon_price'], 'available' => (int)$r['is_available'] === 1,
+                'applies_to' => ($r['addon_scope'] ?? 'order') === 'item' ? 'certain items' : 'whole order'], $st->fetchAll(PDO::FETCH_ASSOC));
+            return [$rows ? implode("\n", array_map(fn($r) => $r['addon_id'] . '. ' . $r['name'] . ' ' . $m($r['price']) . ($r['applies_to'] === 'whole order' ? '' : ' (certain items only)') . ($r['available'] ? '' : ' (OFF)'), $rows)) : 'No add-ons yet.', ['currency' => $ctx['settings']['currency'], 'addons' => $rows]];
 
         case 'save_addon':
             mxEnsureAddons($conn);

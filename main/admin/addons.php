@@ -37,6 +37,10 @@ try {
             INDEX idx_addon_available (restaurant_id, is_available)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
+
+    // addon_scope + meal_addon_items (config/addon_tables.php)
+    require_once __DIR__ . '/../config/addon_tables.php';
+    ensureAddonScopeSchema($conn);
 } catch (Exception $e) {
     // Ignore errors
 }
@@ -128,6 +132,31 @@ try {
         .image-preview { margin-top: 10px; text-align: center; }
         .image-preview img { max-width: 150px; max-height: 120px; border-radius: 8px; object-fit: cover; border: 1px solid #e0e0e0; }
         
+        /* "Where it is offered": whole order (as it always was) or only certain items */
+        .scope-choice { display: grid; gap: 8px; }
+        /* .form-group label sets display:block, so these need the extra class to win */
+        .form-group .scope-opt { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 12px; border: 2px solid #e5e7eb; border-radius: 10px; cursor: pointer; transition: all .15s; }
+        .form-group .scope-opt:hover { border-color: #cbd5e1; background: #fafafa; }
+        .form-group .scope-opt input { margin-top: 3px; accent-color: #e17055; flex-shrink: 0; }
+        .form-group .scope-opt span { flex: 1; min-width: 0; }
+        .form-group .scope-opt b { display: block; font-size: 13.5px; font-weight: 600; color: #1a1b1f; }
+        .form-group .scope-opt small { display: block; margin-top: 2px; font-size: 11.5px; color: #6b7280; line-height: 1.4; }
+        .form-group .scope-opt.on { border-color: #e17055; background: #fff7f4; }
+
+        .picker-count { float: right; font-weight: 600; color: #e17055; font-size: 12px; }
+        .item-picker { margin-top: 8px; max-height: 240px; overflow-y: auto; border: 2px solid #e5e7eb; border-radius: 10px; padding: 6px; }
+        .item-picker .picker-group { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: #9ca3af; padding: 8px 8px 4px; }
+        .item-picker label { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; color: #374151; }
+        .item-picker label:hover { background: #f9fafb; }
+        .item-picker label input { accent-color: #e17055; width: 16px; height: 16px; flex-shrink: 0; }
+        .item-picker label .pi-price { margin-left: auto; color: #9ca3af; font-size: 12px; white-space: nowrap; }
+        .picker-note { padding: 14px 8px; text-align: center; color: #9ca3af; font-size: 12.5px; }
+        .picker-tools { display: flex; gap: 8px; margin-top: 8px; }
+        .picker-tools button { background: none; border: none; padding: 0; font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 600; color: #e17055; cursor: pointer; }
+        .picker-tools button:hover { text-decoration: underline; }
+
+        .addon-scope-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 20px; background: #e0e7ff; color: #3730a3; margin-left: 6px; }
+
         .toggle-wrapper { display: flex; align-items: center; gap: 10px; }
         .toggle { position: relative; width: 44px; height: 24px; cursor: pointer; }
         .toggle input { opacity: 0; width: 0; height: 0; }
@@ -226,6 +255,38 @@ try {
                     </div>
                     
                     <div class="form-group">
+                        <label>Where it is offered *</label>
+                        <div class="scope-choice">
+                            <label class="scope-opt" id="scopeOptOrder">
+                                <input type="radio" name="addonScope" value="order" checked onchange="onScopeChange()">
+                                <span>
+                                    <b>Whole order</b>
+                                    <small>Shown on every dish and in the Add-ons section, and can be ordered on its own.</small>
+                                </span>
+                            </label>
+                            <label class="scope-opt" id="scopeOptItem">
+                                <input type="radio" name="addonScope" value="item" onchange="onScopeChange()">
+                                <span>
+                                    <b>Only certain items</b>
+                                    <small>Offered just with the dishes you tick — not in the Add-ons section.</small>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="itemPickerGroup" style="display:none">
+                        <label>Items this add-on goes with * <span class="picker-count" id="pickerCount">0 chosen</span></label>
+                        <input type="text" id="itemSearch" placeholder="Search dishes..." oninput="renderItemPicker()" autocomplete="off">
+                        <div class="item-picker" id="itemPicker">
+                            <div class="picker-note"><i class="fa fa-spinner fa-spin"></i> Loading items...</div>
+                        </div>
+                        <div class="picker-tools">
+                            <button type="button" onclick="pickerSelectShown(true)">Select all shown</button>
+                            <button type="button" onclick="pickerSelectShown(false)">Clear</button>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
                         <label>Image (Optional)</label>
                         <div class="file-upload">
                             <label class="file-upload-btn" for="addonImage"><i class="fa fa-upload"></i> Choose Image</label>
@@ -280,7 +341,130 @@ try {
     <script>
         var currentDeleteId = null;
         var API_URL = '../controllers/addon_operations.php';
-        
+
+        /* ── "Where it is offered": whole order (as before) or only certain items ──
+           menuItemList is every dish on the menu, pickedItems the ids ticked in the
+           modal. Saved as addon_scope + meal_addon_items by addon_operations.php. */
+        var menuItemList = [];      // [{id, name, category, price}]
+        var menuItemsLoaded = false;
+        var menuItemsLoading = null;
+        var pickedItems = {};       // {itemId: true} while the modal is open
+
+        function loadMenuItems(force) {
+            if (menuItemsLoading && !force) return menuItemsLoading;
+            // Pull every page: a long menu would otherwise stop at the first 200.
+            var collected = [];
+            function page(p) {
+                return fetch('../api/get_menu_items.php?page=' + p + '&limit=200', { cache: 'no-store' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (!d || !d.success) return;
+                        collected = collected.concat(d.data || []);
+                        if ((d.total_pages || 1) > p && p < 25) return page(p + 1);
+                    });
+            }
+            menuItemsLoading = page(1).then(function() {
+                menuItemList = collected.map(function(i) {
+                    return {
+                        id: +i.id,
+                        name: i.item_name_en || i.name || ('Item #' + i.id),
+                        category: i.menu_name || i.item_category || 'Menu',
+                        price: parseFloat(i.base_price || 0) || 0
+                    };
+                });
+                menuItemsLoaded = true;
+                renderItemPicker();
+                return menuItemList;
+            }).catch(function() {
+                menuItemsLoaded = true;
+                renderItemPicker();
+                return menuItemList;
+            });
+            return menuItemsLoading;
+        }
+
+        function itemNameById(id) {
+            for (var i = 0; i < menuItemList.length; i++) {
+                if (menuItemList[i].id == id) return menuItemList[i].name;
+            }
+            return null;
+        }
+
+        function currentScope() {
+            var r = document.querySelector('input[name="addonScope"]:checked');
+            return r ? r.value : 'order';
+        }
+
+        function onScopeChange() {
+            var item = currentScope() === 'item';
+            document.getElementById('itemPickerGroup').style.display = item ? '' : 'none';
+            document.getElementById('scopeOptItem').classList.toggle('on', item);
+            document.getElementById('scopeOptOrder').classList.toggle('on', !item);
+            if (item) {
+                loadMenuItems();
+                renderItemPicker();
+            }
+        }
+
+        function renderItemPicker() {
+            var box = document.getElementById('itemPicker');
+            if (!box) return;
+            if (!menuItemsLoaded) {
+                box.innerHTML = '<div class="picker-note"><i class="fa fa-spinner fa-spin"></i> Loading items...</div>';
+                updatePickerCount();
+                return;
+            }
+            if (!menuItemList.length) {
+                box.innerHTML = '<div class="picker-note">No menu items yet. Add dishes first, then come back.</div>';
+                updatePickerCount();
+                return;
+            }
+            var qEl = document.getElementById('itemSearch');
+            var q = (qEl ? qEl.value : '').trim().toLowerCase();
+            var shown = q ? menuItemList.filter(function(i) {
+                return i.name.toLowerCase().indexOf(q) > -1 || String(i.category).toLowerCase().indexOf(q) > -1;
+            }) : menuItemList;
+            if (!shown.length) {
+                box.innerHTML = '<div class="picker-note">No dish matches "' + escapeHtml(q) + '"</div>';
+                updatePickerCount();
+                return;
+            }
+            var sym = window.CURRENCY_SYMBOL || '<?php echo htmlspecialchars($_SESSION['currency_symbol'] ?? '₹'); ?>';
+            var html = '', lastCat = null;
+            for (var i = 0; i < shown.length; i++) {
+                var it = shown[i];
+                if (it.category !== lastCat) {
+                    html += '<div class="picker-group">' + escapeHtml(it.category) + '</div>';
+                    lastCat = it.category;
+                }
+                html += '<label><input type="checkbox" value="' + it.id + '"' + (pickedItems[it.id] ? ' checked' : '') +
+                    ' onchange="togglePickedItem(' + it.id + ', this.checked)">' +
+                    '<span>' + escapeHtml(it.name) + '</span>' +
+                    '<span class="pi-price">' + sym + it.price.toFixed(2) + '</span></label>';
+            }
+            box.innerHTML = html;
+            updatePickerCount();
+        }
+
+        function togglePickedItem(id, on) {
+            if (on) pickedItems[id] = true; else delete pickedItems[id];
+            updatePickerCount();
+        }
+
+        function updatePickerCount() {
+            var n = Object.keys(pickedItems).length;
+            var el = document.getElementById('pickerCount');
+            if (el) el.textContent = n + ' chosen';
+        }
+
+        function pickerSelectShown(on) {
+            var boxes = document.querySelectorAll('#itemPicker input[type="checkbox"]');
+            for (var i = 0; i < boxes.length; i++) {
+                boxes[i].checked = on;
+                togglePickedItem(+boxes[i].value, on);
+            }
+        }
+
         function showToast(msg, type) {
             var t = document.getElementById('toast');
             t.textContent = msg;
@@ -318,7 +502,8 @@ try {
         
         function renderAddons(addons) {
             var grid = document.getElementById('addonsGrid');
-            
+            lastAddons = addons || [];
+
             if (!addons || addons.length === 0) {
                 grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><i class="fa fa-plus-circle"></i><h3>No add-ons yet</h3><p>Create your first add-on to get started!</p></div>';
                 return;
@@ -344,6 +529,7 @@ try {
                 html += '<div class="addon-name">' + escapeHtml(a.addon_name) + '</div>';
                 html += '<div class="addon-price">' + sym + price.toFixed(2) + '</div>';
                 html += '<span class="addon-status ' + (available ? 'available' : 'unavailable') + '">' + (available ? 'Available' : 'Unavailable') + '</span>';
+                html += scopeTagHtml(a);
                 html += '<div class="addon-actions">';
                 html += '<button class="btn btn-edit" onclick="editAddon(' + a.id + ')"><i class="fa fa-edit"></i> Edit</button>';
                 html += '<button class="btn btn-delete" onclick="deleteAddon(' + a.id + ', ' + JSON.stringify(String(a.addon_name || '')).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + ')"><i class="fa fa-trash"></i> Delete</button>';
@@ -352,6 +538,23 @@ try {
             grid.innerHTML = html;
         }
         
+        // Badge under an add-on: nothing for an order-wide one (the usual kind),
+        // the dish names (or a count) for an item-specific one.
+        function scopeTagHtml(a) {
+            if (a.addon_scope !== 'item') return '';
+            var ids = a.item_ids || [];
+            var names = [];
+            for (var i = 0; i < ids.length && names.length < 2; i++) {
+                var n = itemNameById(ids[i]);
+                if (n) names.push(n);
+            }
+            var label;
+            if (names.length && names.length === ids.length) label = 'Only: ' + names.join(', ');
+            else if (ids.length === 1) label = 'Only 1 item';
+            else label = 'Only ' + ids.length + ' items';
+            return '<span class="addon-scope-tag" title="' + escapeHtml(label) + '"><i class="fa fa-utensils"></i>' + escapeHtml(label) + '</span>';
+        }
+
         function updateStats(addons) {
             var total = addons.length;
             var available = 0;
@@ -372,6 +575,9 @@ try {
             document.getElementById('modalTitle').textContent = 'Add New Add-on';
             document.getElementById('addonId').value = '';
             document.getElementById('addonForm').reset();
+            pickedItems = {};
+            document.getElementById('itemSearch').value = '';
+            onScopeChange();
             document.getElementById('addonAvailable').checked = true;
             document.getElementById('addonStatusLabel').textContent = 'Available';
             document.getElementById('addonImagePreview').style.display = 'none';
@@ -421,10 +627,13 @@ try {
             var available = document.getElementById('addonAvailable').checked ? 1 : 0;
             var base64 = document.getElementById('addonImageBase64').value;
             var isEdit = id !== '';
-            
+            var scope = currentScope();
+            var itemIds = Object.keys(pickedItems);
+
             if (!name) { showToast('Please enter an add-on name', 'error'); return; }
             if (!price || parseFloat(price) < 0) { showToast('Please enter a valid price', 'error'); return; }
-            
+            if (scope === 'item' && itemIds.length === 0) { showToast('Tick at least one item this add-on goes with', 'error'); return; }
+
             var btn = document.getElementById('saveBtn');
             btn.disabled = true;
             btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Saving...';
@@ -434,6 +643,8 @@ try {
             formData.append('addonName', name);
             formData.append('addonPrice', price);
             formData.append('isAvailable', available);
+            formData.append('addonScope', scope);
+            formData.append('addonItemIds', scope === 'item' ? itemIds.join(',') : '');
             if (isEdit) formData.append('addonId', id);
             
             // Handle image
@@ -488,6 +699,16 @@ try {
                             document.getElementById('addonId').value = addon.id;
                             document.getElementById('addonName').value = addon.addon_name;
                             document.getElementById('addonPrice').value = addon.addon_price;
+
+                            // Where it is offered, and which dishes it was ticked for
+                            var sc = addon.addon_scope === 'item' ? 'item' : 'order';
+                            var radio = document.querySelector('input[name="addonScope"][value="' + sc + '"]');
+                            if (radio) radio.checked = true;
+                            pickedItems = {};
+                            (addon.item_ids || []).forEach(function(iid) { pickedItems[iid] = true; });
+                            document.getElementById('itemSearch').value = '';
+                            onScopeChange();
+
                             document.getElementById('addonAvailable').checked = addon.is_available == 1;
                             document.getElementById('addonStatusLabel').textContent = addon.is_available == 1 ? 'Available' : 'Unavailable';
                             document.getElementById('saveBtn').innerHTML = '<i class="fa fa-save"></i> Update Add-on';
@@ -562,8 +783,13 @@ try {
             if (e.target === this) closeDeleteModal();
         });
         
-        // Load on page load
+        // Load on page load. The dish list comes along too so the cards can name
+        // the items an add-on is tied to; the cards re-render once it lands.
+        var lastAddons = [];
         loadAddons();
+        loadMenuItems().then(function() {
+            if (lastAddons.length) renderAddons(lastAddons);
+        });
     </script>
 </body>
 </html>

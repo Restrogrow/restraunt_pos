@@ -295,25 +295,35 @@ function verifyPosCartItemPrices($conn, $restaurant_id, array $cartItems): ?stri
  * Add-ons in a POS cart (assets/js/pos-addons.js), checked against meal_addons like the website does:
  *  - a dish's add-ons (cartItems[i].addons = [{id}]) are charged once per unit of that dish;
  *  - order add-ons (POST globalAddons = [{id, quantity}]) are their own lines.
- * Unknown or switched-off add-ons are dropped. Each cart item's addons are replaced with the DB
- * names and prices. Returns ['global' => [...verified], 'subtotal' => what the cart adds up to].
+ * Unknown or switched-off add-ons are dropped, and so are "only certain items" ones sent with a
+ * dish they aren't for or as an order add-on (config/addon_tables.php). Each cart item's addons are
+ * replaced with the DB names and prices. Returns ['global' => [...verified], 'subtotal' => what the
+ * cart adds up to].
  */
 function posVerifyAddons($conn, $restaurant_id, array &$cartItems, $globalRaw): array {
     $ids = [];
     foreach ($cartItems as $ci) foreach ((array)($ci['addons'] ?? []) as $a) if ((int)($a['id'] ?? 0) > 0) $ids[] = (int)$a['id'];
     $globalRaw = is_array($globalRaw) ? $globalRaw : [];
     foreach ($globalRaw as $g) if ((int)($g['id'] ?? 0) > 0) $ids[] = (int)$g['id'];
+    require_once __DIR__ . '/../config/addon_tables.php';
+    ensureAddonScopeSchema($conn);
     $byId = [];
+    $links = [];
     if ($ids) {
         $ids = array_values(array_unique($ids));
-        $st = $conn->prepare('SELECT id, addon_name, addon_price FROM meal_addons WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') AND restaurant_id = ? AND is_available = 1');
+        $st = $conn->prepare('SELECT id, addon_name, addon_price, ' . addonScopeSelect($conn) . ' FROM meal_addons WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') AND restaurant_id = ? AND is_available = 1');
         $st->execute(array_merge($ids, [$restaurant_id]));
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $byId[(int)$r['id']] = ['id' => (int)$r['id'], 'name' => $r['addon_name'], 'price' => (float)$r['addon_price']];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $byId[(int)$r['id']] = ['id' => (int)$r['id'], 'name' => $r['addon_name'], 'price' => (float)$r['addon_price'], 'addon_scope' => $r['addon_scope'] ?? 'order'];
+        $links = addonItemLinks($conn, (string)$restaurant_id, $ids);
     }
+    $strip = function (array $a) { unset($a['addon_scope']); return $a; };   // not part of what gets saved
     $sub = 0.0;
     foreach ($cartItems as &$ci) {
         $v = [];
-        foreach ((array)($ci['addons'] ?? []) as $a) { $id = (int)($a['id'] ?? 0); if (isset($byId[$id])) $v[] = $byId[$id]; }
+        foreach ((array)($ci['addons'] ?? []) as $a) {
+            $id = (int)($a['id'] ?? 0);
+            if (isset($byId[$id]) && addonFitsItem($byId[$id], (int)($ci['id'] ?? 0), $links)) $v[] = $strip($byId[$id]);
+        }
         $ci['addons'] = $v;
         $sub += ((float)($ci['price'] ?? 0) + array_sum(array_column($v, 'price'))) * (int)($ci['quantity'] ?? 0);
     }
@@ -321,8 +331,8 @@ function posVerifyAddons($conn, $restaurant_id, array &$cartItems, $globalRaw): 
     $global = [];
     foreach ($globalRaw as $g) {
         $id = (int)($g['id'] ?? 0); $q = max(0, (int)($g['quantity'] ?? 0));
-        if (!isset($byId[$id]) || $q <= 0) continue;
-        $global[] = $byId[$id] + ['quantity' => $q];
+        if (!isset($byId[$id]) || $q <= 0 || !addonIsOrderWide($byId[$id])) continue;
+        $global[] = $strip($byId[$id]) + ['quantity' => $q];
         $sub += $byId[$id]['price'] * $q;
     }
     return ['global' => $global, 'subtotal' => round($sub, 2)];

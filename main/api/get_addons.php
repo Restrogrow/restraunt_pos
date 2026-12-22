@@ -86,20 +86,41 @@ try {
         exit();
     }
     
-    $sql = "SELECT id, addon_name, addon_price, addon_image, is_available, created_at 
+    // addon_scope + meal_addon_items (config/addon_tables.php)
+    require_once __DIR__ . '/../config/addon_tables.php';
+    ensureAddonScopeSchema($conn);
+
+    $sql = "SELECT id, addon_name, addon_price, " . addonScopeSelect($conn) . ", addon_image, is_available, created_at
             FROM meal_addons WHERE restaurant_id = ?";
     $params = [$restaurant_id];
-    
+
     if ($availableOnly) {
         $sql .= " AND is_available = 1";
     }
-    
+
     $sql .= " ORDER BY addon_name ASC";
-    
+
     $stmt = $conn->prepare($sql);
     $stmt->execute($params);
     $addons = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    
+
+    // Item-specific add-ons carry the dishes they belong to, so the menu, the
+    // cart and the POS can each decide where to offer them.
+    $links = addonItemLinks($conn, $restaurant_id);
+    foreach ($addons as &$a) {
+        $a['addon_scope'] = ($a['addon_scope'] ?? 'order') === 'item' ? 'item' : 'order';
+        $a['item_ids'] = $a['addon_scope'] === 'item' ? array_values($links[(int)$a['id']] ?? []) : [];
+    }
+    unset($a);
+
+    // ?item_id=12 — only the add-ons offered with that dish
+    $itemFilter = isset($_GET['item_id']) ? (int)$_GET['item_id'] : 0;
+    if ($itemFilter > 0) {
+        $addons = array_values(array_filter($addons, function ($a) use ($itemFilter) {
+            return addonFitsItem($a, $itemFilter, []);
+        }));
+    }
+
     echo json_encode([
         'success' => true,
         'data' => $addons,

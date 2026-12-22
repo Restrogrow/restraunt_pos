@@ -70,9 +70,11 @@ try {
             INDEX idx_addon_available (restaurant_id, is_available)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
-    
 
-    
+    // addon_scope + meal_addon_items (config/addon_tables.php)
+    require_once __DIR__ . '/../config/addon_tables.php';
+    ensureAddonScopeSchema($conn);
+
     $action = isset($_POST['action']) ? trim($_POST['action']) : '';
     $addonId = isset($_POST['addonId']) ? (int)$_POST['addonId'] : 0;
     $restaurant_id = $_SESSION['restaurant_id'];
@@ -110,6 +112,45 @@ try {
     exit();
 }
 
+/**
+ * Which dishes the add-on is for: 'order' keeps the old behaviour (the whole
+ * order), 'item' limits it to the dishes picked. Item ids are checked against
+ * this restaurant's menu so a tampered form can't borrow another's dishes.
+ */
+function readAddonScope($conn, $restaurant_id) {
+    $scope = (isset($_POST['addonScope']) && $_POST['addonScope'] === 'item') ? 'item' : 'order';
+    $ids = [];
+    if ($scope === 'item') {
+        $raw = $_POST['addonItemIds'] ?? '';
+        $raw = is_array($raw) ? $raw : explode(',', (string)$raw);
+        foreach ($raw as $v) {
+            $v = (int)trim((string)$v);
+            if ($v > 0) $ids[] = $v;
+        }
+        $ids = array_values(array_unique($ids));
+        if (!$ids) {
+            throw new Exception('Choose at least one item for an item-specific add-on');
+        }
+        $st = $conn->prepare('SELECT id FROM menu_items WHERE restaurant_id = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $st->execute(array_merge([$restaurant_id], $ids));
+        $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        if (!$ids) {
+            throw new Exception('Those items are not on this restaurant\'s menu');
+        }
+    }
+    return ['scope' => $scope, 'items' => $ids];
+}
+
+/** Rewrites an add-on's dish links (none at all for an order-wide add-on). */
+function saveAddonItemLinks($conn, $addonId, $restaurant_id, $scope, array $items) {
+    $conn->prepare('DELETE FROM meal_addon_items WHERE addon_id = ? AND restaurant_id = ?')->execute([$addonId, $restaurant_id]);
+    if ($scope !== 'item' || !$items) return;
+    $ins = $conn->prepare('INSERT IGNORE INTO meal_addon_items (restaurant_id, addon_id, menu_item_id) VALUES (?, ?, ?)');
+    foreach ($items as $itemId) {
+        $ins->execute([$restaurant_id, $addonId, $itemId]);
+    }
+}
+
 function handleAddAddon($conn, $restaurant_id) {
     $addonName = isset($_POST['addonName']) ? trim($_POST['addonName']) : '';
     $addonPrice = isset($_POST['addonPrice']) ? (float)$_POST['addonPrice'] : 0.00;
@@ -122,7 +163,9 @@ function handleAddAddon($conn, $restaurant_id) {
     if ($addonPrice < 0) {
         throw new Exception('Price cannot be negative');
     }
-    
+
+    $applies = readAddonScope($conn, $restaurant_id);
+
     // Handle image upload
     $addonImagePath = null;
     $imageData = null;
@@ -147,15 +190,16 @@ function handleAddAddon($conn, $restaurant_id) {
         }
     }
     
-    $stmt = $conn->prepare("INSERT INTO meal_addons (restaurant_id, addon_name, addon_price, addon_image, image_data, image_mime_type, is_available) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    $result = $stmt->execute([$restaurant_id, $addonName, $addonPrice, $addonImagePath, $imageData, $imageMimeType, $isAvailable]);
-    
+    $stmt = $conn->prepare("INSERT INTO meal_addons (restaurant_id, addon_name, addon_price, addon_scope, addon_image, image_data, image_mime_type, is_available) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $result = $stmt->execute([$restaurant_id, $addonName, $addonPrice, $applies['scope'], $addonImagePath, $imageData, $imageMimeType, $isAvailable]);
+
     if ($result) {
-        $newId = $conn->lastInsertId();
+        $newId = (int)$conn->lastInsertId();
+        saveAddonItemLinks($conn, $newId, $restaurant_id, $applies['scope'], $applies['items']);
         echo json_encode([
             'success' => true,
             'message' => 'Add-on added successfully',
-            'data' => ['id' => $newId, 'addon_name' => $addonName]
+            'data' => ['id' => $newId, 'addon_name' => $addonName, 'addon_scope' => $applies['scope'], 'item_ids' => $applies['items']]
         ], JSON_UNESCAPED_UNICODE);
     } else {
         throw new Exception('Failed to add add-on');
@@ -187,7 +231,9 @@ function handleUpdateAddon($conn, $addonId, $restaurant_id) {
     if ($addonPrice < 0) {
         throw new Exception('Price cannot be negative');
     }
-    
+
+    $applies = readAddonScope($conn, $restaurant_id);
+
     $addonImagePath = $existing['addon_image'];
     $imageData = $existing['image_data'];
     $imageMimeType = $existing['image_mime_type'];
@@ -212,14 +258,15 @@ function handleUpdateAddon($conn, $addonId, $restaurant_id) {
         }
     }
     
-    $stmt = $conn->prepare("UPDATE meal_addons SET addon_name = ?, addon_price = ?, addon_image = ?, image_data = ?, image_mime_type = ?, is_available = ? WHERE id = ? AND restaurant_id = ?");
-    $result = $stmt->execute([$addonName, $addonPrice, $addonImagePath, $imageData, $imageMimeType, $isAvailable, $addonId, $restaurant_id]);
-    
+    $stmt = $conn->prepare("UPDATE meal_addons SET addon_name = ?, addon_price = ?, addon_scope = ?, addon_image = ?, image_data = ?, image_mime_type = ?, is_available = ? WHERE id = ? AND restaurant_id = ?");
+    $result = $stmt->execute([$addonName, $addonPrice, $applies['scope'], $addonImagePath, $imageData, $imageMimeType, $isAvailable, $addonId, $restaurant_id]);
+
     if ($result) {
+        saveAddonItemLinks($conn, $addonId, $restaurant_id, $applies['scope'], $applies['items']);
         echo json_encode([
             'success' => true,
             'message' => 'Add-on updated successfully',
-            'data' => ['id' => $addonId, 'addon_name' => $addonName]
+            'data' => ['id' => $addonId, 'addon_name' => $addonName, 'addon_scope' => $applies['scope'], 'item_ids' => $applies['items']]
         ], JSON_UNESCAPED_UNICODE);
     } else {
         throw new Exception('Failed to update add-on');
@@ -233,8 +280,9 @@ function handleDeleteAddon($conn, $addonId, $restaurant_id) {
     
     $stmt = $conn->prepare("DELETE FROM meal_addons WHERE id = ? AND restaurant_id = ?");
     $result = $stmt->execute([$addonId, $restaurant_id]);
-    
+
     if ($result && $stmt->rowCount() > 0) {
+        try { $conn->prepare("DELETE FROM meal_addon_items WHERE addon_id = ? AND restaurant_id = ?")->execute([$addonId, $restaurant_id]); } catch (Throwable $e) {}
         echo json_encode([
             'success' => true,
             'message' => 'Add-on deleted successfully'

@@ -88,7 +88,8 @@
     bar.querySelector('.ps-cats').innerHTML = '<button type="button" class="' + (!on && allFlat ? 'on' : '') + '" data-ps-menu="" data-ps-all="flat">' + ic('apps') + 'All' + (total ? ' <em>' + total + '</em>' : '') + '</button>' +
       '<button type="button" class="' + (!on && !allFlat ? 'on' : '') + '" data-ps-menu="" data-ps-all="grouped">' + ic('view_agenda') + 'By category</button>' +
       opts.map(function (o) { return '<button type="button" class="' + (on === o.value ? 'on' : '') + '" data-ps-menu="' + esc(o.value) + '">' + esc(o.textContent) + (counts[o.value] ? ' <em>' + counts[o.value] + '</em>' : '') + '</button>'; }).join('') +
-      (window.rgPosAddons && window.rgPosAddons.list().length ? '<button type="button" class="' + (on === '__addons' ? 'on' : '') + '" data-ps-menu="__addons">' + ic('add_circle') + 'Add-ons <em>' + window.rgPosAddons.list().length + '</em></button>' : '');
+      // only the order-wide add-ons get a category chip; item-specific ones live on their dish
+      (window.rgPosAddons && window.rgPosAddons.orderList && window.rgPosAddons.orderList().length ? '<button type="button" class="' + (on === '__addons' ? 'on' : '') + '" data-ps-menu="__addons">' + ic('add_circle') + 'Add-ons <em>' + window.rgPosAddons.orderList().length + '</em></button>' : '');
     var t = (el('posTypeFilter') || {}).value || '';
     bar.querySelector('.ps-types').innerHTML = TYPES.map(function (x) {
       return '<button type="button" class="' + (t === x[0] ? 'on' : '') + '" data-ps-type="' + esc(x[0]) + '">' + (x[0] ? '<i class="ps-dot ' + x[0].toLowerCase().replace(' ', '-') + '"></i>' : '') + x[1] + '</button>';
