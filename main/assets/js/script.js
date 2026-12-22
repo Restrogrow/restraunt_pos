@@ -11843,18 +11843,27 @@ window.printKOT = async function(kotId, onClose, opts) {
       // onFail shows the preview (and the bill after it, via onClose) when the printer isn't reachable
       let next = typeof onClose === 'function' ? onClose : null;
       const once = () => { const f = next; next = null; if (f) f(); };
-      const preview = () => showPrintPreview(label + ' #' + kot.kot_number, html, once);
+      const auto = !!(opts && opts.auto);
+      // A ticket printing by itself has nobody in front of it: a preview window opening on the
+      // kitchen screen every time the printer is off is worse than no print at all. It just
+      // reports back, and the caller (kot-autoprint.js) tries again once the printer is back.
+      const preview = auto ? once : () => showPrintPreview(label + ' #' + kot.kot_number, html, once);
       // printDirect routes the job itself: the kitchen printer, the bar's own network printer, or
       // the printer the bills come out of (Settings › Printer)
-      const sent = await window.printDirect(escBuilder, preview, { job: kotJob });
+      const sent = await window.printDirect(escBuilder, preview, { job: kotJob, quiet: auto });
       if (sent) once();
-      return;
+      return sent;
     }
 
+    // nothing direct is set up. A ticket printing by itself never opens this window — see above.
+    if (opts && opts.auto) { if (typeof onClose === 'function') onClose(); return false; }
     showPrintPreview(label + ' #' + kot.kot_number, html, onClose);
+    return false;
   } catch (e) {
     console.error('Print error', e);
+    if (opts && opts.auto) { if (typeof onClose === 'function') onClose(); return false; }
     showSweetAlert('Failed to print KOT');
+    return false;
   }
 };
 

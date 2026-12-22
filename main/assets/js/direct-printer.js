@@ -429,6 +429,9 @@
       portIndex: function () { var s = saved(); return s && s.kind === 'serial' ? s.at : null; },
       setPortIndex: function (at) { var s = saved(); if (s && s.kind === 'serial') { s.at = at; remember(s); } },
 
+      // is a printer picked for this slot at all (even if it is off right now)
+      remembered: function () { return !!saved(); },
+
       logText: function () { return logLines.join('\n'); },
 
       // How many ways of sending this printer has, and which one is in use (Test print steps through them).
@@ -504,6 +507,42 @@
     await b.reconnect();
     return true;
   };
+
+  /* ── keeping the printer connected ──────────────────────────────────────────
+   * A thermal printer drops its link whenever it is switched off, goes out of range, or is simply
+   * left idle — and on a kitchen screen nobody finds out until a ticket does not come out. Until
+   * now the only things that reopened it were loading the page, the printer announcing its own
+   * disconnect once, and the next print, so a printer that was off for a minute stayed off and the
+   * screen started asking to connect again.
+   *
+   * So every printer that is set up but not connected is quietly reopened in the background. No
+   * picker, no prompt, nothing on screen: the browser only needs a tap for the FIRST pairing, and
+   * after that reconnecting is allowed on its own.
+   *
+   * Backs off 15s → 30s → 60s while it keeps failing (a printer switched off for the night must
+   * not sit there draining a tablet's battery), and goes back to 15s the moment one succeeds.
+   * Paused while the page is hidden — it cannot print then anyway. */
+  var KEEP_MIN = 15000, KEEP_MAX = 60000;
+  var retry = {};    // slot -> { at: when to try again, wait: how long to leave it after a failure }
+  function keepAlive() {
+    if (document.hidden) return;
+    var now = Date.now();
+    Object.keys(channels).forEach(function (slot) {
+      var ch = channels[slot];
+      var r = retry[slot] || (retry[slot] = { at: 0, wait: KEEP_MIN });
+      // nothing to do: not set up, never paired, or already connected
+      if (!ch.active() || !ch.remembered() || ch.isConnected(ch.mode())) { r.at = 0; r.wait = KEEP_MIN; return; }
+      if (now < r.at) return;
+      r.at = now + r.wait;
+      ch.reconnect().then(function (ok) {
+        if (ok) { r.at = 0; r.wait = KEEP_MIN; }
+        else r.wait = Math.min(KEEP_MAX, r.wait * 2);
+      });
+    });
+  }
+  setInterval(keepAlive, 5000);
+  // back from the lock screen or another tab: try at once rather than waiting out the backoff
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { retry = {}; keepAlive(); } });
 
   global.isDirectPrintMode = function (mode) {
     mode = mode || settings().mode;
@@ -582,22 +621,26 @@
         if (!ok) ok = (await askToConnect(mode, api)) && (await api.pick(mode));
       }
       if (!ok) {
-        pushLog(target.slot, ['not connected: showing the preview']);
-        if (!opts.interactive) say((target.slot === 'kot' ? 'The kitchen printer is' : 'Printer') + ' not connected, so here is the preview. Tap the printer button on the POS to connect it.', 'info');
+        pushLog(target.slot, ['not connected' + (opts.quiet ? '' : ': showing the preview')]);
+        // opts.quiet: a ticket printing by itself on a kitchen screen. Nobody is standing there to
+        // read a message or close a window, and the keep-alive above will have the printer back in
+        // a moment — so say nothing and let the caller try again later.
+        if (!opts.interactive && !opts.quiet) say((target.slot === 'kot' ? 'The kitchen printer is' : 'Printer') + ' not connected, so here is the preview. Tap the printer button on the POS to connect it.', 'info');
         if (typeof onFail === 'function') onFail();
         return false;
       }
     }
     // bills and KOTs say which printer they went to (Test print has its own message)
-    if (!opts.wait) say('Printing on ' + (api.info().name || 'your printer'), 'success');
+    if (!opts.wait && !opts.quiet) say('Printing on ' + (api.info().name || 'your printer'), 'success');
     var job = api.write(bytes).then(function () { pushLog(target.slot, ['sent', String(bytes.length), 'bytes']); return true; }).catch(function (e) {
       pushLog(target.slot, ['send failed:', String(e && e.name), String(e && e.message)]);
       api.noteFailure('Printing failed: ' + (e && e.message ? e.message : 'printer did not respond'));
-      say('Printing failed: ' + (e && e.message ? e.message : 'printer did not respond') + '.' + (onFail ? ' Showing preview instead.' : ''), 'error');
+      if (!opts.quiet) say('Printing failed: ' + (e && e.message ? e.message : 'printer did not respond') + '.' + (onFail ? ' Showing preview instead.' : ''), 'error');
       if (typeof onFail === 'function') onFail();
       return false;
     });
-    return opts.wait ? job : true;
+    // a ticket printing by itself waits for the answer, so a failure can be tried again
+    return (opts.wait || opts.quiet) ? job : true;
   };
 
   // A connect that went wrong gets a window that stays until it's read, with what to try next.

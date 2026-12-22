@@ -193,9 +193,11 @@
       return Promise.resolve(false);
     }
     if (!window.printDirect) { if (!opts.auto) preview(kot); return Promise.resolve(false); }
-    // printDirect picks the printer for the job — the kitchen's, the bar's own, or this device's
+    // printDirect picks the printer for the job — the kitchen's, the bar's own, or this device's.
+    // quiet (a ticket printing by itself): no window, no message, and it waits for the real answer
+    // so a failed one can be tried again when the printer comes back.
     var fallback = opts.auto ? null : function () { preview(kot); };
-    return Promise.resolve(window.printDirect(builder, fallback, { interactive: !opts.auto, job: jobFor(kot) }))
+    return Promise.resolve(window.printDirect(builder, fallback, { interactive: !opts.auto, quiet: !!opts.auto, job: jobFor(kot) }))
       .catch(function (e) { console.warn('print', e); if (!opts.auto) preview(kot); return false; });
   }
 
@@ -210,7 +212,11 @@
     print: function (t, done) {
       // reread it: the queue may have held the ticket for a few seconds
       var kot = byId(t.id) || t;
-      return printTicket(kot, { auto: true }).then(done, done);
+      // the answer goes back to kot-autoprint.js, which puts a failed ticket back in the running
+      return printTicket(kot, { auto: true }).then(
+        function (ok) { done(); return ok !== false; },
+        function () { done(); return false; }
+      );
     },
     say: say,
     // the board this screen is on (staff-kds.js); '' on All, which prints whatever it shows
@@ -332,6 +338,33 @@
 
   /* ── buttons on the page ─────────────────────────────────────────────────────── */
 
+  /**
+   * A dot on the Printer button, so a kitchen can see without asking: green = ready, amber =
+   * reconnecting, red = dropped (tap it), nothing = no printer set up on this device.
+   *
+   * It matters most right after a reload. A browser only reopens a Bluetooth printer on its own
+   * where navigator.bluetooth.getDevices() exists — Chrome has it behind
+   * chrome://flags/#enable-web-bluetooth-new-permissions-backend, and without it the first
+   * reconnect after a page load needs one tap. The dot is what tells the kitchen that.
+   */
+  function paintDot() {
+    var dot = document.querySelector('.kdp-dot');
+    if (!dot) return;
+    var p = window.rgPrinter;
+    var info = p ? p.info() : null;
+    if (!p || !p.remembered() || !window.isDirectPrintMode || !window.isDirectPrintMode(info && info.mode)) {
+      dot.className = 'kdp-dot';
+      dot.title = '';
+      return;
+    }
+    var on = p.isConnected(p.mode());
+    var state = on ? 'ok' : info.state === 'connecting' ? 'busy' : 'off';
+    dot.className = 'kdp-dot ' + state;
+    dot.title = on ? (info.name || 'Printer') + ' ready'
+      : state === 'busy' ? 'Reconnecting…'
+      : (info.name || 'Printer') + ' is not connected — tap to reconnect';
+  }
+
   function mount() {
     var bar = document.querySelector('.kds-toolbar');
     if (!bar) return;
@@ -339,11 +372,26 @@
     if (!bar.querySelector('[data-kdp-open]')) {
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'st-btn ghost';
+      btn.className = 'st-btn ghost kdp-btn';
       btn.setAttribute('data-kdp-open', '1');
-      btn.innerHTML = '<span class="material-symbols-rounded">print</span>Printer';
-      btn.addEventListener('click', sheet);
+      btn.innerHTML = '<span class="material-symbols-rounded">print</span>Printer<i class="kdp-dot"></i>';
+      // Tapping a printer that has dropped reconnects it rather than opening the sheet: the browser
+      // only lets a page reopen a Bluetooth printer by itself in some versions (see paintDot), and
+      // where it does not, this one tap is all it takes — no picker, no pairing again.
+      btn.addEventListener('click', function () {
+        var p = window.rgPrinter;
+        if (!p || !p.remembered() || p.isConnected(p.mode())) return sheet();
+        say('Reconnecting the printer…', 'info');
+        p.reconnect().then(function (ok) {
+          if (ok) say('Printer connected.', 'success');
+          else if (navigator.userActivation && navigator.userActivation.isActive) p.pick(p.mode());
+          else sheet();
+        });
+      });
       bar.appendChild(btn);
+      paintDot();
+      setInterval(paintDot, 3000);
+      if (window.rgPrinter) window.rgPrinter.onChange(paintDot);
     }
     // the switch goes under the toolbar, where there is room for its explanation
     var host = document.querySelector('.kds-stats');

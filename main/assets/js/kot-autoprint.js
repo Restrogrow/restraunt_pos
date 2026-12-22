@@ -56,6 +56,10 @@
     set(K_DONE, JSON.stringify(all));
   }
   function isDone(id) { return doneIds().indexOf(String(id)) !== -1; }
+  /** Put a ticket back in the running: the printer was off, not the ticket dealt with. */
+  function undo(id) {
+    set(K_DONE, JSON.stringify(doneIds().filter(function (x) { return x !== String(id); })));
+  }
 
   /**
    * One screen's wiring. cfg:
@@ -68,6 +72,11 @@
    */
   function attach(cfg) {
     var queue = [], busy = false, seenFirst = false;
+    // how many times this device has tried each ticket. A printer that is off, asleep or out of
+    // range fails the send; the ticket is not lost for that — it goes back in the running and the
+    // next poll tries again, while direct-printer.js is quietly reconnecting in the background.
+    // Capped so a ticket the printer will never accept cannot be retried for the rest of the day.
+    var tries = {}, MAX_TRIES = 20;
 
     // printing one at a time: firing several at once would interleave the bytes going to one printer
     function pump() {
@@ -75,11 +84,19 @@
       busy = true;
       var t = queue.shift();
       var done = function () { busy = false; setTimeout(pump, 400); };
+      var failed = function () {
+        tries[t.id] = (tries[t.id] || 0) + 1;
+        if (tries[t.id] < MAX_TRIES) undo(t.id);
+      };
       try {
         var p = cfg.print(t, done);
-        if (p && typeof p.catch === 'function') p.catch(function (e) { console.warn('auto-print', e); done(); });
+        if (p && typeof p.then === 'function') {
+          p.then(function (ok) { if (ok === false) failed(); else delete tries[t.id]; },
+                 function (e) { console.warn('auto-print', e); failed(); done(); });
+        }
       } catch (e) {
         console.warn('auto-print', e);
+        failed();
         done();
       }
     }
