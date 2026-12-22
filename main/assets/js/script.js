@@ -11106,6 +11106,13 @@ document.addEventListener('DOMContentLoaded', function () {
   setInterval(window.paintPrinterStatus, 3000);
   if (window.rgPrinter) window.rgPrinter.onChange(function () { window.paintPrinterCard(1); window.paintPrinterStatus(); });
   if (window.rgKitchenPrinter) window.rgKitchenPrinter.onChange(function () { window.paintPrinterCard(2); window.paintPrinterStatus(); });
+
+  // the other devices in the shop, and what this one is called
+  var nameBox = document.getElementById('printerDeviceName');
+  if (nameBox) { try { nameBox.value = localStorage.getItem('rgDeviceName') || ''; } catch (e) {} }
+  window.loadPrinterDevices();
+  // they report about once a minute, so re-reading more often than that only costs requests
+  setInterval(function () { if (!document.hidden) window.loadPrinterDevices(); }, 60000);
 });
 
 /* ── Settings › Printer ───────────────────────────────────────────────────────────────────────
@@ -11314,6 +11321,83 @@ window.paintPrinterStatus = function () {
   });
 
   list.innerHTML = rows.join('');
+};
+
+/* ── every device in the shop ─────────────────────────────────────────────────────────────────
+   Printer settings are per device and have to be — a USB printer belongs to the machine it is
+   plugged into. Seeing them does not: each device reports itself to api/device_printers.php, so
+   this list answers "is the kitchen printer on?" from any screen, without printing to find out. */
+
+var RG_JOB_SHORT = { bill: 'bills', kot: 'KOT', bot: 'BOT' };
+
+/** One line per printer a device reported: what it is, what it prints, whether it is there. */
+function rgDevicePrinterLine(p) {
+  var jobs = (p.jobs || []).map(function (j) { return RG_JOB_SHORT[j] || j; }).join(' + ');
+  if (!jobs) return '';
+  var what = p.state === 'ok' ? (p.name || 'printer') + ' · connected'
+    : p.state === 'off' ? (p.name || 'printer') + ' · not connected'
+    : p.state === 'net' ? 'network printer at ' + (p.name || '')
+    : p.state === 'dialog' ? 'browser / system printer'
+    : 'no printer set up';
+  return 'Printer ' + p.n + ' (' + jobs + ', ' + p.width + 'mm) — ' + what;
+}
+
+/** Worst state wins: one dropped printer should colour the whole device red. */
+function rgDeviceClass(d) {
+  var used = (d.printers || []).filter(function (p) { return (p.jobs || []).length; });
+  var bad = used.filter(function (p) { return p.state === 'off' || p.state === 'none'; }).length;
+  var good = used.filter(function (p) { return p.state === 'ok' || p.state === 'net'; }).length;
+  if (!d.live) return 'off';
+  if (bad) return 'off';
+  return good ? 'ok' : 'browser';
+}
+
+function rgAgo(sec) {
+  if (sec < 90) return 'just now';
+  if (sec < 5400) return Math.round(sec / 60) + ' min ago';
+  if (sec < 172800) return Math.round(sec / 3600) + ' hr ago';
+  return Math.round(sec / 86400) + ' days ago';
+}
+
+window.loadPrinterDevices = async function (btn) {
+  var list = document.getElementById('printerDevicesList');
+  if (!list) return;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await rgFetchRetry('../api/device_printers.php');
+    const data = await res.json();
+    const mine = (function () { try { return localStorage.getItem('rgDeviceId') || ''; } catch (e) { return ''; } })();
+    const devices = (data && data.devices) || [];
+    if (!devices.length) {
+      list.innerHTML = '<li class="st-pstat-row browser"><i></i><div><b>Nothing reported yet</b>' +
+        '<small>Devices appear here a few seconds after someone opens the dashboard or the kitchen screen on them.</small></div></li>';
+      return;
+    }
+    list.innerHTML = devices.map(function (d) {
+      var lines = (d.printers || []).map(rgDevicePrinterLine).filter(Boolean);
+      var title = (d.name || d.screen || 'A device') + (d.device_id === mine ? ' (this one)' : '');
+      return '<li class="st-pstat-row ' + rgDeviceClass(d) + '"><i></i><div><b>' + escapeHtml(title) + '</b>' +
+        '<small>' + (lines.length ? lines.map(escapeHtml).join('<br>') : 'No printer set up on it') +
+        '<br>' + escapeHtml((d.screen ? d.screen + ' · ' : '') + (d.live ? 'reporting now' : 'last heard ' + rgAgo(d.ago))) +
+        '</small></div></li>';
+    }).join('');
+  } catch (e) {
+    list.innerHTML = '<li class="st-pstat-row off"><i></i><div><b>Could not load the device list</b><small>Check the connection and tap Refresh.</small></div></li>';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+/** A label for this device, so the list reads "Kitchen phone" and not just "Dashboard". */
+window.savePrinterDeviceName = function (btn) {
+  var input = document.getElementById('printerDeviceName');
+  if (!input) return;
+  var name = input.value.trim().slice(0, 60);
+  try { localStorage.setItem('rgDeviceName', name); } catch (e) {}
+  if (window.rgReportPrinters) window.rgReportPrinters(true);
+  var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+  showMsg('Saved. This device shows as "' + (name || 'Dashboard') + '" in the list below.', 'success');
+  setTimeout(function () { window.loadPrinterDevices(btn); }, 900);
 };
 
 /** Both printers, right now — for when someone has just switched them on. */

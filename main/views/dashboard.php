@@ -6034,6 +6034,25 @@ function toggleGatewayProvider() {
               <ul class="st-pstat" id="printerStatusList"></ul>
             </div>
 
+            <!-- Every device in the shop, as each one last reported itself (api/device_printers.php).
+                 Settings are per device and always will be, but seeing them is not: this answers
+                 "is the kitchen printer on?" without ringing the shop. -->
+            <div class="st-card st-pstat-card" id="printerDevicesCard">
+              <div class="st-card-h"><b>Every device in your shop</b>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="loadPrinterDevices(this)"><span class="material-symbols-rounded">refresh</span>Refresh</button>
+              </div>
+              <p class="st-help">Each counter, phone and kitchen screen tells the server what printers it has and whether they are connected. Nothing is changed from here — to set a printer up, open this page on that device.</p>
+              <div class="st-field" style="margin-top:4px;">
+                <label for="printerDeviceName">What is this device called?</label>
+                <div class="st-grid2">
+                  <input type="text" id="printerDeviceName" placeholder="e.g. Counter PC, Kitchen phone" maxlength="60">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="savePrinterDeviceName(this)" style="align-self:start;"><span class="material-symbols-rounded">check</span>Save name</button>
+                </div>
+                <p class="st-help">Only a label, so this device is recognisable in the list below.</p>
+              </div>
+              <ul class="st-pstat" id="printerDevicesList"></ul>
+            </div>
+
             <!-- ── Printer 1 ── -->
             <div class="st-card" data-st-form="printer" id="printerCard">
               <div class="st-card-h"><b id="printerHeading">Your printer</b>

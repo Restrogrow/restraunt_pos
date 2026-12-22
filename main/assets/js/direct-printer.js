@@ -548,6 +548,73 @@
   // back from the lock screen or another tab: try at once rather than waiting out the backoff
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { retry = {}; keepAlive(); } });
 
+  /* ── telling the server what this device has ────────────────────────────────
+   * Printer settings stay in this browser — a USB printer belongs to the machine it is plugged
+   * into. But that left nobody able to answer "is the kitchen printer on?" from anywhere else:
+   * the same account on another computer shows that computer's printers. So each device reports
+   * itself, and the owner's Settings page can show the lot (api/device_printers.php).
+   * It is a report and nothing more: no setting travels, nothing prints because of it. */
+  var DEV_KEY = 'rgDeviceId';
+  function deviceId() {
+    var id;
+    try { id = localStorage.getItem(DEV_KEY); } catch (e) { return ''; }
+    if (!id) {
+      id = (global.crypto && crypto.randomUUID) ? crypto.randomUUID()
+        : 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      try { localStorage.setItem(DEV_KEY, id); } catch (e) {}
+    }
+    return id;
+  }
+
+  /** How printer n is doing, in the words api/device_printers.php understands. */
+  function printerReport(n) {
+    var s = settings(), p = global.getPrinterN(n, s);
+    var jobs = [];
+    if (s.billTo === n) jobs.push('bill');
+    if (s.kotTo === n) jobs.push('kot');
+    if (s.botTo === n) jobs.push('bot');
+    var out = { n: n, mode: p.mode, width: p.widthMM, jobs: jobs, name: '', state: 'none' };
+    if (!jobs.length) return out;                       // nothing goes to it: nothing to report
+    if (p.mode === 'network') { out.state = p.networkIp ? 'net' : 'none'; out.name = p.networkIp ? p.networkIp + ':' + p.networkPort : ''; return out; }
+    if (p.mode === 'browser') { out.state = 'dialog'; return out; }
+    var ch = channels[p.slot];
+    if (!ch || !ch.remembered()) return out;
+    out.name = ch.info().name || '';
+    out.state = ch.isConnected(ch.mode()) ? 'ok' : 'off';
+    return out;
+  }
+
+  var lastSent = '', sending = false;
+  function report(force) {
+    if (sending || !global.fetch) return;
+    var id = deviceId();
+    if (!id) return;
+    var body = {
+      device_id: id,
+      name: (function () { try { return localStorage.getItem('rgDeviceName') || ''; } catch (e) { return ''; } })(),
+      // which screen this is, so the list reads "Kitchen display" rather than a bare id
+      screen: (global.rgDeviceScreen || (document.querySelector('.kds-board') ? 'Kitchen display' : 'Dashboard')),
+      printers: [printerReport(1), printerReport(2)]
+    };
+    var json = JSON.stringify(body);
+    // only when something actually changed, or on the slow heartbeat
+    if (!force && json === lastSent) return;
+    sending = true;
+    fetch('../api/device_printers.php', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: json
+    }).then(function () { lastSent = json; }).catch(function () {})
+      .then(function () { sending = false; });
+  }
+  global.rgReportPrinters = report;
+
+  // on a change, and a heartbeat so "last seen" stays meaningful while nothing changes
+  channels.bill.onChange(function () { report(false); });
+  channels.kot.onChange(function () { report(false); });
+  setInterval(function () { if (!document.hidden) report(true); }, 60000);
+  setTimeout(function () { report(true); }, 4000);
+
   global.isDirectPrintMode = function (mode) {
     mode = mode || settings().mode;
     return mode === 'network' || mode === 'bluetooth' || mode === 'serial';
