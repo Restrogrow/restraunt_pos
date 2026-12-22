@@ -212,13 +212,14 @@
   // ── the owner dashboard's KOT page ──────────────────────────────────────────
   // Only that page has #kotPage; the chef's display wires itself up in kds-print.js.
   (function ownerScreen() {
+    function havePrinter() {
+      try {
+        // the kitchen printer counts even when bills go through the browser's print dialog
+        return !!(window.canDirectPrint && window.canDirectPrint('kot'));
+      } catch (e) { return false; }
+    }
     var ap = attach({
-      havePrinter: function () {
-        try {
-          // the kitchen printer counts even when bills go through the browser's print dialog
-          return !!(window.canDirectPrint && window.canDirectPrint('kot'));
-        } catch (e) { return false; }
-      },
+      havePrinter: havePrinter,
       // auto: true — print straight to the printer, never open the preview dialog
       print: function (t, done) { return window.printKOT(t.id, done, { auto: true }); },
       say: function (msg, kind) {
@@ -247,6 +248,33 @@
       },
       set: function (f) { render0 = f; }
     });
+
+    /*
+     * Printing on its own used to need the KOT board to be the page on screen. rgKotRender only
+     * runs while that page draws, and the dashboard's poller gives up the moment another page is
+     * active — so a counter sitting on the POS, which is exactly where a counter sits, printed
+     * nothing at all however many tickets came in. Switching to POS looked like switching the
+     * printer off, with nothing to say so.
+     *
+     * The switch means "this device prints these tickets", not "…while somebody is looking at the
+     * board". So it fetches them itself, whatever page is open, and it no longer matters which
+     * device the order was sent from: the bar's till prints the bar's tickets and the kitchen's
+     * screen prints the kitchen's, whoever took the order and wherever they took it.
+     */
+    var POLL_MS = 10000, polling = false;
+    function pollTickets() {
+      if (polling || document.hidden || !ap.isOn() || !havePrinter()) return;
+      // the KOT page is already polling for itself; two would only double the requests
+      var open = document.getElementById('kotPage');
+      if (open && open.classList.contains('active')) return;
+      polling = true;
+      fetch('../api/get_kot.php', { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (d && d.success) ap.offer(d.kots || []); })
+        .catch(function () { /* the next tick tries again */ })
+        .then(function () { polling = false; });
+    }
+    setInterval(pollTickets, POLL_MS);
 
     function mount() {
       var page = document.getElementById('kotPage');
