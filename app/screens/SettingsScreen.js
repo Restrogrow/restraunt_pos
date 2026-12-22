@@ -12,7 +12,7 @@ import ScreenHeader from '../components/ScreenHeader';
 import { getBiometricLockEnabled, setBiometricLockEnabled } from '../config/biometricSettings';
 import { getOrderSoundEnabled, setOrderSoundEnabled } from '../config/notificationSettings';
 import { apiPostForm, restaurantLogoUrl } from '../config/api';
-import { getPrinterSettings, savePrinterSettings } from '../config/printerSettings';
+import { getPrinterSettings, printerForSlot, savePrinterSettings, withPrinter } from '../config/printerSettings';
 import { useAuth } from '../context/AuthContext';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { isBiometricSupported, authenticate } from '../utils/biometricAuth';
@@ -122,7 +122,12 @@ const TEST_RECEIPT = {
   payments: [['Cash', 310]],
 };
 
-function PrinterSettingsCard() {
+/**
+ * One printer. slot 'bill' is the one at the counter; slot 'kot' is the kitchen's, shown by
+ * KitchenPrinterCard below once "Its own printer" is picked. Both read and write the same saved
+ * settings object (config/printerSettings.js) but only ever touch their own half of it.
+ */
+function PrinterSettingsCard({ slot = 'bill' }) {
   const [type, setType] = useState('network');
   const [ip, setIp] = useState('');
   const [port, setPort] = useState('9100');
@@ -161,7 +166,7 @@ function PrinterSettingsCard() {
     setLinking(true);
     setMessage(null);
     try {
-      await savePrinterSettings({ ...currentSettings(), type: 'bluetooth', btAddress: address, btName: name });
+      await saveThisPrinter({ ...currentSettings(), type: 'bluetooth', btAddress: address, btName: name });
       await connectToPrinter(address);
       setLinked(true);
       feedback.success('Printer connected');
@@ -175,14 +180,15 @@ function PrinterSettingsCard() {
 
   useEffect(() => {
     getPrinterSettings().then((s) => {
-      setType(s.type || 'network');
-      setIp(s.ip || '');
-      setPort(s.port || '9100');
-      setBtAddress(s.btAddress || '');
-      setBtName(s.btName || '');
-      setPaperWidth(s.paperWidth || '58');
+      const cfg = printerForSlot(s, slot);
+      setType(cfg.type);
+      setIp(cfg.ip);
+      setPort(cfg.port);
+      setBtAddress(cfg.btAddress);
+      setBtName(cfg.btName);
+      setPaperWidth(cfg.paperWidth);
     });
-  }, []);
+  }, [slot]);
 
   const currentSettings = () => ({
     type,
@@ -193,11 +199,17 @@ function PrinterSettingsCard() {
     paperWidth,
   });
 
+  // write back only this printer's half, so saving the kitchen's never clears the counter's
+  const saveThisPrinter = async (cfg) => {
+    const all = await getPrinterSettings();
+    await savePrinterSettings(withPrinter(all, slot, cfg));
+  };
+
   const onSave = async () => {
     setSaving(true);
     setMessage(null);
     try {
-      await savePrinterSettings(currentSettings());
+      await saveThisPrinter(currentSettings());
       setMessage({ text: 'Printer settings saved', isError: false });
     } catch (e) {
       setMessage({ text: 'Could not save printer settings', isError: true });
@@ -234,7 +246,7 @@ function PrinterSettingsCard() {
     setTesting(true);
     setMessage(null);
     try {
-      await savePrinterSettings(currentSettings());
+      await saveThisPrinter(currentSettings());
       // Same image-based pipeline as the real bill/KOT print — captures the
       // hidden test-receipt view below rather than encoding text into
       // printer bytes, so this also proves the actual print path works.
@@ -255,7 +267,7 @@ function PrinterSettingsCard() {
 
   return (
     <View style={[styles.card, shadow.sm, styles.section]}>
-      <Text style={styles.cardTitle}>Receipt Printer</Text>
+      <Text style={styles.cardTitle}>{slot === 'kot' ? 'Kitchen printer' : 'Receipt printer'}</Text>
 
       <View style={styles.printerTypeRow}>
         <Pressable
@@ -416,6 +428,55 @@ function PrinterSettingsCard() {
         </View>
       )}
     </View>
+  );
+}
+
+/**
+ * Where kitchen and bar tickets print. "The same printer" is the default and is what a place with
+ * one printer has always had; "Its own printer" gives the kitchen a second one — a Bluetooth
+ * printer at the counter and the kitchen's over wi-fi is the usual pair on a phone, which has no
+ * USB. The second printer's own form is PrinterSettingsCard with slot="kot".
+ */
+function KitchenPrinterCard() {
+  const [kotPrint, setKotPrint] = useState(null);   // null while it is being read
+
+  useEffect(() => {
+    getPrinterSettings().then((s) => setKotPrint(s.kotPrint === 'own' ? 'own' : 'same'));
+  }, []);
+
+  const pick = async (v) => {
+    setKotPrint(v);
+    const all = await getPrinterSettings();
+    await savePrinterSettings({ ...all, kotPrint: v });
+  };
+
+  if (kotPrint === null) return null;
+
+  return (
+    <>
+      <View style={[styles.card, shadow.sm, styles.section]}>
+        <Text style={styles.cardTitle}>Kitchen tickets (KOT)</Text>
+        <Text style={styles.printerHint}>
+          Kitchen and bar tickets can come out on a second printer in the kitchen, while bills stay on the one at the
+          counter. Both are remembered on this device.
+        </Text>
+        <View style={styles.printerTypeRow}>
+          <Pressable
+            style={[styles.printerTypeChip, kotPrint === 'same' && styles.printerTypeChipActive]}
+            onPress={() => pick('same')}
+          >
+            <Text style={[styles.printerTypeChipText, kotPrint === 'same' && styles.printerTypeChipTextActive]}>The same printer</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.printerTypeChip, kotPrint === 'own' && styles.printerTypeChipActive]}
+            onPress={() => pick('own')}
+          >
+            <Text style={[styles.printerTypeChipText, kotPrint === 'own' && styles.printerTypeChipTextActive]}>Its own printer</Text>
+          </Pressable>
+        </View>
+      </View>
+      {kotPrint === 'own' ? <PrinterSettingsCard slot="kot" /> : null}
+    </>
   );
 }
 
@@ -817,8 +878,13 @@ export function SettingsSectionScreen({ route, navigation }) {
       </>
     );
   } else if (section === 'printer') {
-    hint = 'Choose the printer this phone or tablet prints to. Each device keeps its own printer.';
-    body = <PrinterSettingsCard />;
+    hint = 'Choose the printer this phone or tablet prints to. Each device keeps its own printers.';
+    body = (
+      <>
+        <PrinterSettingsCard />
+        <KitchenPrinterCard />
+      </>
+    );
   } else if (section === 'alerts') {
     hint = 'How this device tells you about a new order from your website.';
     body = <OrderAlertsCard />;

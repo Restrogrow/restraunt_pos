@@ -280,6 +280,14 @@ page only has to include `header.php` like the others.
   `{ job }` to `printDirect`, which routes the network case itself. Tickets fall back to the bill printer, so a one-printer
   shop is unchanged. Two printers of the *same model* are indistinguishable to Web Serial (no serial number in `getInfo()`),
   so each slot stores the granted-port index and Settings has a "Swap the two" button for when they come back reversed.
+- The **app** has the same two printers (`app/config/printerSettings.js`): `slotForDoc(type)` picks one from the
+  document, `printerForSlot` / `withPrinter` read and write only that half, and `BillPreviewModal` sets up whichever
+  printer the document on screen would use. A phone has no USB, so each is Bluetooth or network. Every print in the app
+  goes through `BillPreviewModal` — bills and KOT/BOT reprints (OrderDetailScreen), POS bills, and the room bill
+  (RoomsScreen › Print bill, built from `api/rooms_admin.php?bill=ID`, never recomputed on the phone).
+- **The app's version lives in two files and they drift.** `app/android/` is a committed bare project, so a gradle
+  build takes `versionCode` / `versionName` from `app/android/app/build.gradle`, while the About screen shows
+  `app.json`'s `version`. They were 23 / "1.2.3" and 25 / "1.4.0" before 1.4.1 put both at 26 / "1.4.1". Bump both.
 
 ## Private sign-up links
 

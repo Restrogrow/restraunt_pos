@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { colors, font, radius, shadow, spacing } from '../theme';
-import { getPrinterSettings, savePrinterSettings } from '../config/printerSettings';
+import { getPrinterSettings, printerConfigured, printerForSlot, savePrinterSettings, slotForDoc, withPrinter } from '../config/printerSettings';
 import {
   connectToPrinter,
   isPrinterConnected,
@@ -26,6 +26,11 @@ const STATUS_META = {
 // Shows what's about to be printed before it's sent to the printer, and lets
 // the user actually pick/connect a real printer right here — instead of
 // bouncing them to Settings and hoping one was configured beforehand.
+//
+// Which printer that is depends on the document: a kitchen ticket goes to the kitchen printer
+// when one is set up (config/printerSettings.js), everything else to the one the bills come out
+// of. So the setup sheet below edits whichever printer this document would use, and never the
+// other one — connecting a printer while looking at a KOT sets up the kitchen's, not the till's.
 export default function BillPreviewModal({ visible, onClose, data }) {
   const [settings, setSettings] = useState(null);
   const [status, setStatus] = useState('idle');
@@ -45,32 +50,36 @@ export default function BillPreviewModal({ visible, onClose, data }) {
   const [pairedDevices, setPairedDevices] = useState([]);
   const [scanning, setScanning] = useState(false);
 
+  // 'bill' or 'kot' — this document's printer. A bar ticket is a 'kot' too, so it prints with the
+  // kitchen's, matching the dashboard's "the same printer" for bar tickets.
+  const slot = slotForDoc(data?.type);
+
   useEffect(() => {
     if (!visible) return;
     setStatusMessage('');
     getPrinterSettings().then(async (s) => {
       setSettings(s);
-      setType(s.type || 'network');
-      setIp(s.ip || '');
-      setPort(s.port || '9100');
-      setBtAddress(s.btAddress || '');
-      setBtName(s.btName || '');
-      setPaperWidth(s.paperWidth || '58');
-      const configured = s.type === 'bluetooth' ? !!s.btAddress : !!s.ip;
-      if (!configured) {
+      const cfg = printerForSlot(s, slot);
+      setType(cfg.type);
+      setIp(cfg.ip);
+      setPort(cfg.port);
+      setBtAddress(cfg.btAddress);
+      setBtName(cfg.btName);
+      setPaperWidth(cfg.paperWidth);
+      if (!printerConfigured(cfg)) {
         setSetupOpen(true);
         setStatus('unconfigured');
         return;
       }
       setSetupOpen(false);
-      if (s.type === 'bluetooth') {
-        const already = await isPrinterConnected(s.btAddress);
+      if (cfg.type === 'bluetooth') {
+        const already = await isPrinterConnected(cfg.btAddress);
         setStatus(already ? 'connected' : 'idle');
       } else {
         setStatus('idle');
       }
     });
-  }, [visible]);
+  }, [visible, slot]);
 
   // What's on screen is exactly what prints: handlePrint captures the
   // <Receipt> view below as a picture, so any script (Hindi etc.) and the
@@ -106,8 +115,10 @@ export default function BillPreviewModal({ visible, onClose, data }) {
     }
     setStatus('connecting');
     setStatusMessage('');
-    await savePrinterSettings(cfg);
-    setSettings(cfg);
+    // only this document's printer is written back; the other one keeps whatever it had
+    const all = withPrinter(settings, slot, cfg);
+    await savePrinterSettings(all);
+    setSettings(all);
     if (cfg.type === 'bluetooth') {
       await connectToPrinter(cfg.btAddress);
     } else {
@@ -175,6 +186,9 @@ export default function BillPreviewModal({ visible, onClose, data }) {
   const busy = status === 'connecting' || status === 'printing';
   const meta = STATUS_META[status] || STATUS_META.idle;
   const printerLabel = type === 'bluetooth' ? (btName || btAddress) : ip;
+  // with two printers set up, say out loud which one this is — otherwise "Change" on a KOT looks
+  // like it is about to repoint the till's printer
+  const slotLabel = slot === 'kot' ? 'Kitchen printer' : 'Bill printer';
 
   let printButtonText = 'Print';
   if (status === 'connecting') printButtonText = 'Connecting…';
@@ -208,10 +222,10 @@ export default function BillPreviewModal({ visible, onClose, data }) {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.printerName} numberOfLines={1}>
-                      {printerLabel || 'No printer set up'}
+                      {printerLabel || `No ${slotLabel.toLowerCase()} set up`}
                     </Text>
                     <Text style={[styles.printerStatusText, { color: meta.color }]}>
-                      {status === 'error' ? (statusMessage || meta.label) : meta.label}
+                      {slotLabel} · {status === 'error' ? (statusMessage || meta.label) : meta.label}
                     </Text>
                   </View>
                 </View>

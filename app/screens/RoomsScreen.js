@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Linking, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import BillPreviewModal from '../components/BillPreviewModal';
 import ScreenHeader from '../components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState } from '../components/ScreenState';
 import Sheet from '../components/ui/Sheet';
@@ -53,6 +54,69 @@ const FILTERS = [
   { key: 'all', label: 'All' },
 ];
 
+/**
+ * A stay's room bill as <Receipt> data (the contract is at the top of components/Receipt.js).
+ *
+ * The server works the whole bill out already — nights × rooms, the owner's extra charges, the
+ * discount, room tax, and the room service orders put on the stay (config/rooms.php roomBill,
+ * api/rooms_admin.php?bill=ID) — so nothing is added up again here, and the slip can never
+ * disagree with the website's printed bill.
+ *
+ * Tax: when the hotel prices rooms tax-inclusive the tax is already inside each line, so it must
+ * not be added on top again — hence charges stay empty in that case. The itemised tax invoice
+ * (CGST / SGST split, house rules, signature) is the website's room_bill.php; this is the counter
+ * slip a guest is handed.
+ */
+function roomBillReceipt(bill) {
+  const stay = bill.stay || {};
+  const hotel = bill.hotel || {};
+  const guest = bill.guest || {};
+  const lines = (bill.lines || []).map((l) => ({
+    name: l.detail ? `${l.label} — ${l.detail}` : l.label,
+    quantity: Number(l.qty) || 1,
+    price: Number(l.rate) || 0,
+    lineTotal: Number(l.amount) || 0,
+  }));
+  // room service charged to the stay, one line each (the hotel can switch these off on the bill)
+  const food = bill.show_food === false ? [] : (bill.food || []).map((f) => ({
+    name: `Room service ${f.number || ''}`.trim() + (f.room ? ` · Room ${f.room}` : ''),
+    quantity: 1,
+    price: Number(f.total) || 0,
+    lineTotal: Number(f.total) || 0,
+    notes: f.items || '',
+  }));
+  const items = lines.concat(food);
+  const subtotal = items.reduce((s, it) => s + (Number(it.lineTotal) || 0), 0);
+  const inclusive = !!bill.tax_inclusive;
+  const taxLines = inclusive ? [] : (bill.tax_lines || []).map((t) => [t.label, Number(t.amount) || 0]);
+  const discount = Number(bill.discount) || 0;
+
+  return {
+    type: 'bill',
+    title: 'Room Bill',
+    restaurantName: hotel.name || undefined,
+    restaurantAddress: hotel.address || undefined,
+    restaurantPhone: hotel.phone || undefined,
+    businessIdLabel: hotel.tax_id_label || null,
+    businessIdNo: hotel.tax_id || null,
+    billNo: bill.bill_label || bill.bill_no || null,
+    createdAt: bill.paid_at || undefined,
+    tableLabel: stay.room_numbers ? `Room ${stay.room_numbers}` : (stay.type || 'Room'),
+    customer: guest.name ? { name: guest.name, phone: guest.phone || '' } : null,
+    status: bill.paid ? 'Paid' : Number(bill.advance) > 0 ? 'Partially Paid' : 'Unpaid',
+    items,
+    subtotal,
+    charges: taxLines,
+    tax: 0,
+    discounts: discount > 0 ? [['Discount', discount]] : [],
+    taxName: bill.tax_name || undefined,
+    taxPercent: bill.tax_percent || undefined,
+    total: Number(bill.grand_total) || 0,
+    dueAmount: Number(bill.balance) || 0,
+    currency: bill.currency || '₹',
+  };
+}
+
 function addDays(ymd, n) {
   const d = new Date(`${ymd}T00:00:00`);
   d.setDate(d.getDate() + n);
@@ -74,6 +138,8 @@ export default function RoomsScreen({ navigation }) {
   const [busy, setBusy] = useState(null);
   const [open, setOpen] = useState(null); // the booking whose sheet is open
   const [adding, setAdding] = useState(false);
+  const [billPreview, setBillPreview] = useState(null);
+  const [printing, setPrinting] = useState(null);
 
   const fetcher = useCallback(() => apiGet('/api/rooms_admin.php'), []);
   const { data, loading, refreshing, error, refresh, reload } = useApiData(fetcher, {
@@ -101,6 +167,22 @@ export default function RoomsScreen({ navigation }) {
   }, [bookings, filter, today]);
 
   const stats = data?.stats || {};
+
+  // The stay's bill on the counter's printer. The desk prints this when a guest checks out, so it
+  // asks the server for the worked-out bill every time rather than reusing the list row, which
+  // carries no extras, discount or tax.
+  const printBill = async (b) => {
+    setPrinting(b.id);
+    try {
+      const res = await apiGet(`/api/rooms_admin.php?bill=${b.id}`);
+      if (!res?.success || !res.bill) throw new Error(res?.message || 'Could not work out the bill');
+      setBillPreview(roomBillReceipt(res.bill));
+    } catch (e) {
+      feedback.errorFrom(e, 'Could not open the bill');
+    } finally {
+      setPrinting(null);
+    }
+  };
 
   const act = async (b, to) => {
     if (to === 'Cancelled' || to === 'Declined') {
@@ -239,9 +321,11 @@ export default function RoomsScreen({ navigation }) {
         cur={cur}
         canEdit={canEdit}
         busy={busy === open?.id}
+        printing={printing === open?.id}
         onClose={() => setOpen(null)}
         onAct={act}
         onPaid={markPaid}
+        onPrint={printBill}
         onSaved={() => {
           setOpen(null);
           reload('background');
@@ -259,6 +343,8 @@ export default function RoomsScreen({ navigation }) {
           reload('background');
         }}
       />
+
+      <BillPreviewModal visible={!!billPreview} data={billPreview} onClose={() => setBillPreview(null)} />
     </View>
   );
 }
@@ -346,7 +432,7 @@ function BookingCard({ b, cur, today, busy, canEdit, onOpen, onAct }) {
 }
 
 /** The whole stay, plus the two things done from a phone: give it a room, and settle it. */
-function BookingSheet({ b, cur, canEdit, busy, onClose, onAct, onPaid, onSaved }) {
+function BookingSheet({ b, cur, canEdit, busy, printing, onClose, onAct, onPaid, onPrint, onSaved }) {
   const [rooms, setRooms] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -425,6 +511,15 @@ function BookingSheet({ b, cur, canEdit, busy, onClose, onAct, onPaid, onSaved }
         ) : null}
 
         <View style={styles.sheetActions}>
+          <PressableScale
+            style={[styles.act, styles.actPrint, printing && { opacity: 0.6 }]}
+            onPress={() => onPrint(b)}
+            disabled={printing}
+            accessibilityLabel="Print the room bill"
+          >
+            <Ionicons name="print-outline" size={15} color={colors.primary} />
+            <Text style={[styles.actText, { color: colors.primary }]}>{printing ? 'Opening…' : 'Print bill'}</Text>
+          </PressableScale>
           {canEdit && !b.paid && ['Checked in', 'Checked out'].includes(b.status) ? (
             <PressableScale style={[styles.act, styles.actPay]} onPress={() => onPaid(b)} disabled={busy}>
               <Ionicons name="cash-outline" size={15} color="#fff" />
@@ -446,7 +541,8 @@ function BookingSheet({ b, cur, canEdit, busy, onClose, onAct, onPaid, onSaved }
         </View>
 
         <Text style={styles.hint}>
-          The printed bill, room photos and prices, house rules and the occupancy report are on the website.
+          Print bill puts this stay on the counter's printer. The full tax invoice with house rules and a signature,
+          plus room photos and prices and the occupancy report, are on the website.
         </Text>
       </View>
     </Sheet>
@@ -649,6 +745,7 @@ const styles = StyleSheet.create({
   actGo: { backgroundColor: colors.success },
   actPay: { backgroundColor: colors.primary },
   actDanger: { borderWidth: 1.5, borderColor: colors.danger },
+  actPrint: { borderWidth: 1.5, borderColor: colors.primary },
   actText: { fontFamily: font.semiBold, fontSize: 13, color: '#fff' },
   fab: { position: 'absolute', right: spacing.lg, width: 54, height: 54, borderRadius: 27, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   rowWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
