@@ -444,10 +444,13 @@ function KitchenPrinterCard() {
     getPrinterSettings().then((s) => setKotPrint(s.kotPrint === 'own' ? 'own' : 'same'));
   }, []);
 
+  // saved before the state flips: the kitchen's form reads printerForSlot() as it mounts, which
+  // only gives the kitchen's half once kotPrint is 'own' — flipping first would hand it the
+  // counter printer's address to save back over the kitchen's
   const pick = async (v) => {
-    setKotPrint(v);
     const all = await getPrinterSettings();
     await savePrinterSettings({ ...all, kotPrint: v });
+    setKotPrint(v);
   };
 
   if (kotPrint === null) return null;
