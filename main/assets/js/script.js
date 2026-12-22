@@ -11169,9 +11169,9 @@ window.showPrinterForms = function () {
   if (card2) card2.style.display = two ? '' : 'none';
   var h1 = document.getElementById('printerHeading');
   if (h1) h1.textContent = two ? 'Printer 1' : 'Your printer';
-  // with one printer there is nothing to choose between, so the tick boxes only get in the way
-  var jobs1 = document.getElementById('printerJobs');
-  if (jobs1) jobs1.style.display = two ? '' : 'none';
+  // Shown even with one printer. It looks like there is nothing to choose between, but there is:
+  // whether this device prints that kind of ticket at all. A till at the bar wants bills and bar
+  // tickets and emphatically not the kitchen's — those belong to the screen in the kitchen.
 
   [1, 2].forEach(function (n) {
     var mode = (rgEl(n, 'printerModeSelect') || {}).value;
@@ -11190,7 +11190,6 @@ window.showPrinterForms = function () {
 window.paintPrinterJobsHint = function () {
   var hint = document.getElementById('printerJobsHint');
   if (!hint) return;
-  if (rgFormCount() === 1) { hint.textContent = ''; return; }
   var missing = RG_JOBS.filter(function (j) { return rgJobPrinter(j.key) === 0; });
   hint.textContent = missing.length
     ? 'Not printed on this computer: ' + missing.map(function (j) { return j.label; }).join(', ') +
@@ -11311,14 +11310,19 @@ window.paintPrinterStatus = function () {
     return { cls: 'off', text: 'Printer ' + n + ' · ' + (info.name || 'printer') + ' not connected — switch it on, it reconnects by itself' };
   };
 
-  var rows = RG_JOBS.map(function (j) {
-    var n = s[j.field];
-    var what = n ? state(n) : { cls: 'browser', text: 'Not printed on this computer' };
-    var title = two ? j.label : (j.key === 'bill' ? 'Everything on this computer' : null);
-    if (!two && j.key !== 'bill') return '';
+  var row = function (title, what) {
     return '<li class="st-pstat-row ' + what.cls + '"><i></i><div><b>' + escapeHtml(title) + '</b>' +
       '<small>' + escapeHtml(what.text) + '</small></div></li>';
-  });
+  };
+  // one printer doing all three: one line says it. Anything else — a second printer, or a kind of
+  // ticket this device does not print — needs a line each to be honest about where things go.
+  var plain = !two && RG_JOBS.every(function (j) { return s[j.field] === 1; });
+  var rows = plain
+    ? [row('Everything on this computer', state(1))]
+    : RG_JOBS.map(function (j) {
+        var n = s[j.field];
+        return row(j.label, n ? state(n) : { cls: 'browser', text: 'Not printed on this computer' });
+      });
 
   list.innerHTML = rows.join('');
 };
@@ -11428,10 +11432,9 @@ window.savePrinterSettingsForm = function (quiet) {
     patch['serialBaud' + sfx] = parseInt(read(n, 'printerSerialBaud', 9600), 10) || 9600;
   });
 
-  RG_JOBS.forEach(function (j) {
-    // one printer: it prints everything, so there is nothing to read off the hidden tick boxes
-    patch[j.field] = two ? rgJobPrinter(j.key) : 1;
-  });
+  // what each kind of ticket is ticked for, one printer or two — unticked everywhere means this
+  // device does not print it, which is how a bar till stays out of the kitchen's way
+  RG_JOBS.forEach(function (j) { patch[j.field] = rgJobPrinter(j.key); });
 
   window.savePrinterSettings(patch);
 
