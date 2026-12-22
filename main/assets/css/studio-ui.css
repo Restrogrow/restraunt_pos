@@ -547,6 +547,19 @@
 .st-printer-txt b { color: var(--sx-ink); font-size: .92rem; }
 .st-printer-txt small { color: var(--sx-muted); font-size: .78rem; line-height: 1.4; }
 .st-printer-acts { display: flex; gap: 8px; }
+/* "Right now on this computer" — one row per printer, green when it is really connected */
+.st-pstat-card .st-card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.st-pstat { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.st-pstat-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--sx-line, #e5e7eb); border-radius: 12px; background: #fff; }
+.st-pstat-row i { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--sx-muted, #9ca3af); }
+.st-pstat-row b { display: block; color: var(--sx-ink); font-size: .88rem; }
+.st-pstat-row small { display: block; margin-top: 2px; color: var(--sx-muted); font-size: .78rem; line-height: 1.4; }
+.st-pstat-row.ok i { background: #16a34a; box-shadow: 0 0 0 3px #dcfce7; }
+.st-pstat-row.busy i { background: #d97706; box-shadow: 0 0 0 3px #fef3c7; animation: stPstatPulse 1.1s ease-in-out infinite; }
+.st-pstat-row.off i { background: #dc2626; box-shadow: 0 0 0 3px #fee2e2; }
+.st-pstat-row.off { border-color: #fecaca; background: #fff8f8; }
+@keyframes stPstatPulse { 50% { opacity: .35; } }
+
 .st-printer-log { margin-top: 12px; }
 .st-printer-log pre { max-height: 220px; overflow: auto; margin: 0 0 8px; padding: 10px; border-radius: 10px; background: #0f172a; color: #e2e8f0; font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 

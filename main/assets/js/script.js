@@ -11062,6 +11062,7 @@ document.addEventListener('DOMContentLoaded', function () {
     networkFields.style.display = m === 'network' ? 'block' : 'none';
     if (deviceFields) deviceFields.style.display = (m === 'bluetooth' || m === 'serial') ? 'block' : 'none';
     window.paintPrinterDeviceCard();
+    window.paintPrinterStatus();
   };
   showFields();
   modeSel.addEventListener('change', showFields);
@@ -11070,9 +11071,19 @@ document.addEventListener('DOMContentLoaded', function () {
   var kotSel = document.getElementById('kotPrintSelect');
   if (kotSel) {
     window.fillKitchenPrinterFields(settings);
-    kotSel.addEventListener('change', window.showKitchenPrinterFields);
+    kotSel.addEventListener('change', function () { window.showKitchenPrinterFields(); window.paintPrinterStatus(); });
     var kotMode = document.getElementById('kotModeSelect');
     if (kotMode) kotMode.addEventListener('change', window.paintKitchenPrinterCard);
+  }
+
+  // asked first; everything above and below follows from the answer
+  var countSel = document.getElementById('printerCountSelect');
+  if (countSel) {
+    window.fillPrinterCountFields(settings);
+    countSel.addEventListener('change', window.showPrinterCountFields);
+    // the panel has to be live: a printer switched on across the room must turn green here on its
+    // own, without anyone reloading the page to find out
+    setInterval(window.paintPrinterStatus, 3000);
   }
 
   // Bar tickets (BOT): the same printer, the bar's own network printer, or not printed
@@ -11081,9 +11092,98 @@ document.addEventListener('DOMContentLoaded', function () {
     window.fillBarPrinterFields(settings);
     barSel.addEventListener('change', window.showBarPrinterFields);
   }
-  if (window.rgPrinter) window.rgPrinter.onChange(window.paintPrinterDeviceCard);
-  if (window.rgKitchenPrinter) window.rgKitchenPrinter.onChange(window.paintKitchenPrinterCard);
+  if (window.rgPrinter) window.rgPrinter.onChange(function () { window.paintPrinterDeviceCard(); window.paintPrinterStatus(); });
+  if (window.rgKitchenPrinter) window.rgKitchenPrinter.onChange(function () { window.paintKitchenPrinterCard(); window.paintPrinterStatus(); });
 });
+
+/* ── How many printers ───────────────────────────────────────────────────────────────────────
+   Asked before anything else, because one printer and two are different setups and showing both
+   at once is what made this page confusing. It is not a setting of its own — one printer IS
+   kotPrint 'same', two IS the kitchen having its own — so there is nothing extra to keep in step. */
+window.getPrinterCount = function () { return window.getPrinterSettings().kotPrint === 'same' ? 1 : 2; };
+
+window.fillPrinterCountFields = function (s) {
+  var sel = document.getElementById('printerCountSelect');
+  if (!sel) return;
+  sel.value = String(s.kotPrint === 'same' ? 1 : 2);
+  window.showPrinterCountFields();
+};
+
+window.showPrinterCountFields = function () {
+  var sel = document.getElementById('printerCountSelect');
+  if (!sel) return;
+  var two = sel.value === '2';
+  var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
+  set('billPrinterHeading', two ? 'Printer 1 — bills at the till' : 'Your printer');
+  set('billPaperLabel', two ? 'Till paper width' : 'Paper width');
+  set('kotPrinterHeading', 'Printer 2 — kitchen tickets (KOT)');
+  var kot = document.getElementById('kotTicketsCard');
+  if (kot) kot.style.display = two ? '' : 'none';
+  // "The same printer" contradicts having two, so it is not offered once two is chosen
+  var same = document.querySelector('[data-st-mirror="kotPrintSelect"] button[data-v="same"]');
+  if (same) same.style.display = two ? 'none' : '';
+  var kotSel = document.getElementById('kotPrintSelect');
+  if (kotSel) {
+    if (two && kotSel.value === 'same') { kotSel.value = 'device'; window.showKitchenPrinterFields(); }
+    if (!two && kotSel.value !== 'same') { kotSel.value = 'same'; window.showKitchenPrinterFields(); }
+  }
+  window.paintPrinterStatus();
+};
+
+/**
+ * The live panel at the top: is each printer actually connected this second. The whole point of
+ * the question people kept asking — "is the kitchen one on or not?" — answered without printing
+ * anything to find out.
+ */
+window.paintPrinterStatus = function () {
+  var list = document.getElementById('printerStatusList');
+  if (!list) return;
+  var s = window.getPrinterSettings();
+  var countSel = document.getElementById('printerCountSelect');
+  var two = countSel ? countSel.value === '2' : s.kotPrint !== 'same';
+
+  var row = function (title, what) {
+    return '<li class="st-pstat-row ' + what.cls + '"><i></i><div><b>' + escapeHtml(title) + '</b>' +
+      '<small>' + escapeHtml(what.text) + '</small></div></li>';
+  };
+  // a printer reached over the network has nothing to connect — it is either addressed or it isn't
+  var net = function (ip, port) {
+    return ip ? { cls: 'ok', text: 'Network printer at ' + ip + ':' + port } : { cls: 'off', text: 'No address set yet' };
+  };
+  var dev = function (ch) {
+    if (!ch || !ch.remembered()) return { cls: 'off', text: 'No printer connected yet' };
+    var info = ch.info();
+    if (ch.isConnected(ch.mode())) return { cls: 'ok', text: (info.name || 'Printer') + ' · connected' };
+    if (info.state === 'connecting') return { cls: 'busy', text: (info.name || 'Printer') + ' · connecting…' };
+    return { cls: 'off', text: (info.name || 'Printer') + ' · not connected — switch it on, it reconnects by itself' };
+  };
+
+  var rows = [];
+  rows.push(row(two ? 'Printer 1 — bills' : 'Your printer',
+    s.mode === 'network' ? net(s.networkIp, s.networkPort)
+      : s.mode === 'browser' ? { cls: 'browser', text: 'Browser / system printer — prints through the print dialog' }
+      : dev(window.rgPrinter)));
+
+  if (two) {
+    rows.push(row('Printer 2 — kitchen tickets',
+      s.kotPrint === 'network' ? net(s.kotNetworkIp, s.kotNetworkPort) : dev(window.rgKitchenPrinter)));
+  }
+  if (s.barPrint === 'network') rows.push(row('Bar tickets', net(s.barNetworkIp, s.barNetworkPort)));
+  if (s.barPrint === 'none') rows.push(row('Bar tickets', { cls: 'browser', text: 'Not printed — the bar reads them on screen' }));
+
+  list.innerHTML = rows.join('');
+};
+
+/** Both printers, right now — for when someone has just switched them on. */
+window.reconnectAllPrinters = async function (btn) {
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="material-symbols-rounded">hourglass_top</span>Reconnecting…'; }
+  try {
+    if (window.rgPrinter) await window.rgPrinter.reconnect();
+    if (window.rgKitchenPrinter) await window.rgKitchenPrinter.reconnect();
+  } catch (e) { /* the panel shows whatever happened */ }
+  window.paintPrinterStatus();
+  if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-rounded">sync</span>Reconnect'; }
+};
 
 /* ── Kitchen tickets: the second printer (Settings › Printer › Kitchen tickets) ──────────────
    A till and a kitchen are two different places, and both printers can hang off the same

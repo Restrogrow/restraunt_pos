@@ -6004,12 +6004,38 @@ function toggleGatewayProvider() {
 
           <!-- ── Printer ── -->
           <section class="st-pane" data-st-pane="printer">
-            <header class="st-pane-h"><span class="material-symbols-rounded">print</span><div><h2>Printer</h2><p>The thermal printer at the till — bills, invoices, and tickets too unless you give the kitchen its own printer below. Saved on this device.</p></div>
+            <header class="st-pane-h"><span class="material-symbols-rounded">print</span><div><h2>Printer</h2><p>Your thermal printers, saved on this computer. Say how many you have and the rest of this page follows.</p></div>
               <button type="button" class="btn btn-secondary btn-sm" onclick="testPrintReceipt()"><span class="material-symbols-rounded">print</span>Test print</button>
             </header>
-            <div class="st-card" data-st-form="printer">
+
+            <!-- How many printers. Not stored on its own: one printer is kotPrint 'same', two is
+                 a kitchen printer of its own. Asked first because it decides what the rest shows. -->
+            <div class="st-card" data-st-form="printer" id="printerCountCard">
+              <div class="st-card-h"><b>How many printers do you have?</b></div>
               <div class="st-field">
-                <label>Paper width</label>
+                <select id="printerCountSelect" class="st-sr-select" aria-label="How many printers">
+                  <option value="1">One printer</option>
+                  <option value="2">Two printers</option>
+                </select>
+                <div class="st-choice" data-st-mirror="printerCountSelect">
+                  <button type="button" data-v="1"><b>One printer</b><small>It prints the bills and the kitchen tickets.</small></button>
+                  <button type="button" data-v="2"><b>Two printers</b><small>One at the till for bills, one in the kitchen for tickets.</small></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live: is each printer actually connected right now -->
+            <div class="st-card st-pstat-card" id="printerStatusCard">
+              <div class="st-card-h"><b>Right now on this computer</b>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="reconnectAllPrinters(this)"><span class="material-symbols-rounded">sync</span>Reconnect</button>
+              </div>
+              <ul class="st-pstat" id="printerStatusList"></ul>
+            </div>
+
+            <div class="st-card" data-st-form="printer">
+              <div class="st-card-h"><b id="billPrinterHeading">Your printer</b></div>
+              <div class="st-field">
+                <label id="billPaperLabel">Paper width</label>
                 <select id="printerWidthSelect" class="st-sr-select" aria-label="Paper width">
                   <option value="58">58mm (small thermal printer)</option>
                   <option value="80">80mm (standard thermal printer)</option>
@@ -6079,8 +6105,8 @@ function toggleGatewayProvider() {
             <!-- Kitchen tickets: a second printer, plugged into this same computer or on its own
                  IP, so bills and KOTs can come out in two different places. Saved on this device. -->
             <div class="st-card" data-st-form="printer" id="kotTicketsCard">
-              <div class="st-card-h"><b>Kitchen tickets (KOT)</b></div>
-              <p class="st-help">Two printers, one computer: bills at the till and kitchen tickets on the printer in the kitchen. Plug both in, then connect the kitchen one here — pick the <b>other</b> printer from the one above, not the same one.</p>
+              <div class="st-card-h"><b id="kotPrinterHeading">Kitchen tickets (KOT)</b></div>
+              <p class="st-help">Plug both printers in, then connect the kitchen one here — pick the <b>other</b> printer from the one above, not the same one.</p>
               <div class="st-field">
                 <label>Print kitchen tickets on</label>
                 <select id="kotPrintSelect" class="st-sr-select" aria-label="Print kitchen tickets on">

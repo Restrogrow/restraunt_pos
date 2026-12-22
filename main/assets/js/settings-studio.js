@@ -124,6 +124,7 @@
       var baud = document.getElementById('printerSerialBaud');
       if (baud) baud.value = String(s.serialBaud || 9600);
       if (window.fillKitchenPrinterFields) window.fillKitchenPrinterFields(s);
+      if (window.fillPrinterCountFields) window.fillPrinterCountFields(s);
       if (window.fillBarPrinterFields) window.fillBarPrinterFields(s);
       dirty.printer = false;
     }
