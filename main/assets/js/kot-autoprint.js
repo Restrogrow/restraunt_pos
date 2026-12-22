@@ -25,8 +25,10 @@
  *  - print the backlog. Switching it on marks everything already on screen as done, so turning it
  *    on at 8pm does not spit out the whole evening.
  *  - print the same ticket twice, on this device or after a refresh (the printed ids are kept).
- *  - print the bar's tickets on the kitchen printer: both screens are already filtered to one
- *    station, so each device only ever sees its own.
+ *  - print the bar's tickets on the kitchen printer, or the other way round. The chef's display is
+ *    filtered to one station by the login behind it, but the owner's KOT page is handed every
+ *    ticket and only filters to draw — so this remembers which board the switch was turned on for
+ *    and prints that station only. Flipping to the other tab to look at it changes nothing.
  */
 (function () {
   'use strict';
@@ -36,6 +38,7 @@
     || ((document.getElementById('restaurantId') || {}).textContent || '')).toString().trim() || 'x';
   var K_ON   = 'rgKotAutoPrint:' + RID;
   var K_DONE = 'rgKotAutoPrinted:' + RID;
+  var K_STN  = 'rgKotAutoPrintStation:' + RID;   // 'kitchen' | 'bar' — the board it was switched on for
   var MAX_REMEMBERED = 300;     // plenty for a day; keeps localStorage small
 
   function get(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
@@ -60,6 +63,8 @@
    *   print(ticket, done)  send one ticket to the printer; call done() when it is out of the way
    *   say(msg, kind)       tell the user
    *   onScreenIds()        ids of the tickets drawn right now (marked handled when switching on)
+   *   station()            optional: 'kitchen' | 'bar' — the board this screen is showing. Given,
+   *                        the switch locks onto it and only that station's tickets ever print.
    */
   function attach(cfg) {
     var queue = [], busy = false, seenFirst = false;
@@ -87,9 +92,27 @@
       pump();
     }
 
+    // The station this device prints, fixed when the switch went on. Only set where the screen can
+    // show more than one board (the owner's KOT page); the chef's display has no choice to make.
+    // 'all' is stored on purpose when the switch went on with both boards showing, so it can be
+    // told apart from "nothing stored yet" — otherwise the lock would follow the tab around.
+    function lockedStation() {
+      if (!cfg.station) return '';
+      var s = get(K_STN, '');
+      if (s === 'all') return '';
+      return s || cfg.station();
+    }
+    function mine(t) {
+      var want = lockedStation();
+      if (!want) return true;
+      return (String(t.station || '') === 'bar') === (want === 'bar');
+    }
+
     /** Every ticket the screen is showing, handed over on every poll. */
     function offer(tickets) {
       if (!Array.isArray(tickets)) return;
+      // the owner's KOT page is handed both boards' tickets, so cut it to this device's own first
+      tickets = tickets.filter(mine);
       if (!isOn()) { seenFirst = true; return; }
 
       if (!seenFirst) {
@@ -109,13 +132,19 @@
     }
 
     // ── the switch ─────────────────────────────────────────────────────────────
+    function what() {
+      var s = lockedStation();
+      return s === 'bar' ? 'bar' : s === 'kitchen' ? 'kitchen' : '';
+    }
     function paint(wrap) {
-      var on = isOn(), ready = cfg.havePrinter();
+      var on = isOn(), ready = cfg.havePrinter(), w = what();
       wrap.querySelector('input').checked = on;
+      wrap.querySelector('b').textContent = 'Print new ' + (w ? w + ' ' : '') + 'tickets on this device';
       var note = wrap.querySelector('.kap-note');
       note.textContent = !ready
         ? (cfg.connectHint || 'Connect this device’s printer first — Settings › Printer.')
-        : (on ? 'On. New tickets print here on their own.' : 'Off. Tickets print only when someone taps Print.');
+        : on ? 'On. New ' + (w || '') + ' tickets print here on their own' + (w ? ' — only ' + w + ' ones, whichever board you are looking at.' : '.')
+        : 'Off. Tickets print only when someone taps Print.';
       wrap.classList.toggle('kap-warn', on && !ready);
     }
 
@@ -136,13 +165,19 @@
           paint(wrap);   // the line under it must say why, not keep the text from before
           return;
         }
-        set(K_ON, e.target.checked ? '1' : '0');
         if (e.target.checked) {
+          // locked to the board that was open when it was switched on, so flipping to the other
+          // tab later cannot start printing the other station's tickets on this printer
+          if (cfg.station) set(K_STN, cfg.station() || 'all');
+          set(K_ON, '1');
           // everything on the board right now counts as already handled
           markDone(cfg.onScreenIds ? cfg.onScreenIds() : []);
           seenFirst = true;
-          cfg.say('Kitchen tickets will now print here on their own.', 'success');
+          var w = what();
+          cfg.say((w ? w.charAt(0).toUpperCase() + w.slice(1) : 'Kitchen') + ' tickets will now print here on their own.', 'success');
         } else {
+          set(K_ON, '0');
+          set(K_STN, '');
           cfg.say('Automatic printing is off on this device.', 'info');
         }
         paint(wrap);
@@ -173,6 +208,8 @@
         if (window.showNotification) window.showNotification(msg, kind || 'info');
         else if (window.SX && window.SX.notify) window.SX.notify(msg, kind || 'info');
       },
+      // the KOT page has a Kitchen board and a Bar board; kot-studio.js says which is open
+      station: function () { return window.rgKotStation ? window.rgKotStation() : 'kitchen'; },
       onScreenIds: function () {
         return [].slice.call(document.querySelectorAll('#kotPage [data-kot-id]'))
           .map(function (c) { return c.getAttribute('data-kot-id'); });

@@ -65,6 +65,10 @@
   // KOT or BOT: the sidebar's KOT and BOT links (views/dashboard.php, data-kt-station) each open
   // only their own tickets; nothing set yet = the kitchen's
   function station() { return state.station === 'bar' ? 'bar' : 'kitchen'; }
+  // Which board this device is on. kot-autoprint.js needs it: rgKotRender below is handed every
+  // ticket and only filters to draw, so without this a bar counter with automatic printing on
+  // would also spit out the kitchen's tickets.
+  window.rgKotStation = station;
   function stationKots() {
     return state.kots.filter(function (k) { return station() === 'bar' ? isBar(k) : !isBar(k); });
   }

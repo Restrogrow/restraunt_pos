@@ -213,6 +213,8 @@
       return printTicket(kot, { auto: true }).then(done, done);
     },
     say: say,
+    // the board this screen is on (staff-kds.js); '' on All, which prints whatever it shows
+    station: function () { return (window.rgKdsStation && window.rgKdsStation()) || ''; },
     connectHint: 'Pair this device’s printer first — tap Printer.',
     onScreenIds: function () {
       return [].slice.call(document.querySelectorAll('.kds-board [data-id]'))

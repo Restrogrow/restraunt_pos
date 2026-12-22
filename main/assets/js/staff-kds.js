@@ -90,6 +90,10 @@
         COLS = COLS.map(function (c) { return c.key === 'preparing' ? { key: c.key, title: 'Making', icon: 'local_bar', empty: 'Nothing being made', emptyIcon: 'local_bar' } : c.key === 'ready' ? Object.assign({}, c, { empty: 'No drinks waiting' }) : c; });
       }
       function stationOk(k) { return !hasBar || !station || (station === 'bar') === isBar(k); }
+      // Which board is showing — '' when this screen is on All, or when the restaurant has no bar.
+      // kds-print.js locks automatic printing onto it, so a kitchen screen cannot later be flipped
+      // to Bar and start putting the bar's tickets on the kitchen's printer.
+      window.rgKdsStation = function () { return hasBar ? (o.bar ? 'bar' : station) : ''; };
       function paintStations(src) {
         if (!hasBar || o.bar) { if (stationBox) stationBox.hidden = true; return; }
         if (!stationBox) {
