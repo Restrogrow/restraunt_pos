@@ -6004,22 +6004,23 @@ function toggleGatewayProvider() {
 
           <!-- ── Printer ── -->
           <section class="st-pane" data-st-pane="printer">
-            <header class="st-pane-h"><span class="material-symbols-rounded">print</span><div><h2>Printer</h2><p>Your thermal printers, saved on this computer. Say how many you have and the rest of this page follows.</p></div>
+            <header class="st-pane-h"><span class="material-symbols-rounded">print</span><div><h2>Printer</h2><p>Which printer each kind of ticket comes out of. Saved on this device — the kitchen's screen and the counter each have their own.</p></div>
               <button type="button" class="btn btn-secondary btn-sm" onclick="testPrintReceipt()"><span class="material-symbols-rounded">print</span>Test print</button>
             </header>
 
             <!-- How many printers. Not stored on its own: one printer is kotPrint 'same', two is
                  a kitchen printer of its own. Asked first because it decides what the rest shows. -->
             <div class="st-card" data-st-form="printer" id="printerCountCard">
-              <div class="st-card-h"><b>How many printers do you have?</b></div>
+              <div class="st-card-h"><b>How many printers are on this computer?</b></div>
+              <p class="st-help">Only the ones attached to <b>this</b> computer. Every device keeps its own — a printer in the kitchen that belongs to a phone or tablet is set up on that phone, not here.</p>
               <div class="st-field">
-                <select id="printerCountSelect" class="st-sr-select" aria-label="How many printers">
+                <select id="printerCountSelect" class="st-sr-select" aria-label="How many printers on this computer">
                   <option value="1">One printer</option>
                   <option value="2">Two printers</option>
                 </select>
                 <div class="st-choice" data-st-mirror="printerCountSelect">
-                  <button type="button" data-v="1"><b>One printer</b><small>It prints the bills and the kitchen tickets.</small></button>
-                  <button type="button" data-v="2"><b>Two printers</b><small>One at the till for bills, one in the kitchen for tickets.</small></button>
+                  <button type="button" data-v="1"><b>One printer</b><small>Everything this computer prints comes out of it.</small></button>
+                  <button type="button" data-v="2"><b>Two printers</b><small>Kitchen tickets go to one, everything else to the other.</small></button>
                 </div>
               </div>
             </div>
@@ -6106,7 +6107,7 @@ function toggleGatewayProvider() {
                  IP, so bills and KOTs can come out in two different places. Saved on this device. -->
             <div class="st-card" data-st-form="printer" id="kotTicketsCard">
               <div class="st-card-h"><b id="kotPrinterHeading">Kitchen tickets (KOT)</b></div>
-              <p class="st-help">Plug both printers in, then connect the kitchen one here — pick the <b>other</b> printer from the one above, not the same one.</p>
+              <p class="st-help">Plug both printers into this computer, then connect the kitchen one here — pick the <b>other</b> printer from the one above, not the same one. Bar tickets follow this one unless you give the bar its own below.</p>
               <div class="st-field">
                 <label>Print kitchen tickets on</label>
                 <select id="kotPrintSelect" class="st-sr-select" aria-label="Print kitchen tickets on">

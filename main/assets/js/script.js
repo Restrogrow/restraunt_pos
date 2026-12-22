@@ -11114,9 +11114,11 @@ window.showPrinterCountFields = function () {
   if (!sel) return;
   var two = sel.value === '2';
   var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
-  set('billPrinterHeading', two ? 'Printer 1 — bills at the till' : 'Your printer');
-  set('billPaperLabel', two ? 'Till paper width' : 'Paper width');
-  set('kotPrinterHeading', 'Printer 2 — kitchen tickets (KOT)');
+  // named by what comes out of them, never by where they sit: a bill printer is at the till in one
+  // shop and on the bar's counter in the next, and "Printer 1 / Printer 2" tells nobody anything
+  set('billPrinterHeading', two ? 'Bills and invoices' : 'Your printer — everything prints here');
+  set('billPaperLabel', two ? 'Bill paper width' : 'Paper width');
+  set('kotPrinterHeading', 'Kitchen tickets (KOT)');
   var kot = document.getElementById('kotTicketsCard');
   if (kot) kot.style.display = two ? '' : 'none';
   // "The same printer" contradicts having two, so it is not offered once two is chosen
@@ -11158,18 +11160,23 @@ window.paintPrinterStatus = function () {
     return { cls: 'off', text: (info.name || 'Printer') + ' · not connected — switch it on, it reconnects by itself' };
   };
 
-  var rows = [];
-  rows.push(row(two ? 'Printer 1 — bills' : 'Your printer',
-    s.mode === 'network' ? net(s.networkIp, s.networkPort)
-      : s.mode === 'browser' ? { cls: 'browser', text: 'Browser / system printer — prints through the print dialog' }
-      : dev(window.rgPrinter)));
+  // one row per KIND of ticket, because that is the question being asked — where does a bill go,
+  // where does a KOT go, where does a BOT go. Which box it lands in is the answer, not the heading.
+  var mainPrinter = s.mode === 'network' ? net(s.networkIp, s.networkPort)
+    : s.mode === 'browser' ? { cls: 'browser', text: 'Browser / system printer — prints through the print dialog' }
+    : dev(window.rgPrinter);
+
+  var rows = [row(two ? 'Bills and invoices' : 'Everything on this computer', mainPrinter)];
 
   if (two) {
-    rows.push(row('Printer 2 — kitchen tickets',
+    rows.push(row('Kitchen tickets (KOT)',
       s.kotPrint === 'network' ? net(s.kotNetworkIp, s.kotNetworkPort) : dev(window.rgKitchenPrinter)));
   }
-  if (s.barPrint === 'network') rows.push(row('Bar tickets', net(s.barNetworkIp, s.barNetworkPort)));
-  if (s.barPrint === 'none') rows.push(row('Bar tickets', { cls: 'browser', text: 'Not printed — the bar reads them on screen' }));
+  // the bar's own line only when its tickets actually go somewhere else; otherwise they are already
+  // covered by one of the rows above and a third row would just be noise
+  if (s.barPrint === 'network') rows.push(row('Bar tickets (BOT)', net(s.barNetworkIp, s.barNetworkPort)));
+  else if (s.barPrint === 'none') rows.push(row('Bar tickets (BOT)', { cls: 'browser', text: 'Not printed — the bar reads them on screen' }));
+  else if (two) rows.push(row('Bar tickets (BOT)', { cls: 'browser', text: 'With the kitchen tickets' }));
 
   list.innerHTML = rows.join('');
 };
