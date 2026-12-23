@@ -11947,25 +11947,28 @@ window.printKOT = async function(kotId, onClose, opts) {
       // onFail shows the preview (and the bill after it, via onClose) when the printer isn't reachable
       let next = typeof onClose === 'function' ? onClose : null;
       const once = () => { const f = next; next = null; if (f) f(); };
-      const auto = !!(opts && opts.auto);
-      // A ticket printing by itself has nobody in front of it: a preview window opening on the
-      // kitchen screen every time the printer is off is worse than no print at all. It just
-      // reports back, and the caller (kot-autoprint.js) tries again once the printer is back.
-      const preview = auto ? once : () => showPrintPreview(label + ' #' + kot.kot_number, html, once);
+      // "background" is a ticket printing by itself on a screen nobody is standing at — not the
+      // same thing as opts.auto, which the POS also sets when somebody presses KOT and waits for
+      // the paper. Conflating the two is what made a browser-mode till stop printing entirely:
+      // a preview window is exactly right in front of a person, and exactly wrong in a kitchen.
+      const bg = !!(opts && opts.background);
+      const preview = bg ? once : () => showPrintPreview(label + ' #' + kot.kot_number, html, once);
       // printDirect routes the job itself: the kitchen printer, the bar's own network printer, or
       // the printer the bills come out of (Settings › Printer)
-      const sent = await window.printDirect(escBuilder, preview, { job: kotJob, quiet: auto });
+      const sent = await window.printDirect(escBuilder, preview, { job: kotJob, quiet: bg });
       if (sent) once();
       return sent;
     }
 
-    // nothing direct is set up. A ticket printing by itself never opens this window — see above.
-    if (opts && opts.auto) { if (typeof onClose === 'function') onClose(); return false; }
+    // Nothing direct is set up, so this is the browser print dialog. It opens for a person who
+    // asked for the ticket — pressing KOT at the till included — and never on a screen printing
+    // by itself, where a window nobody closes would pile up every few seconds.
+    if (opts && opts.background) { if (typeof onClose === 'function') onClose(); return false; }
     showPrintPreview(label + ' #' + kot.kot_number, html, onClose);
     return false;
   } catch (e) {
     console.error('Print error', e);
-    if (opts && opts.auto) { if (typeof onClose === 'function') onClose(); return false; }
+    if (opts && opts.background) { if (typeof onClose === 'function') onClose(); return false; }
     showSweetAlert('Failed to print KOT');
     return false;
   }

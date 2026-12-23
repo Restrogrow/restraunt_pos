@@ -220,8 +220,9 @@
     }
     var ap = attach({
       havePrinter: havePrinter,
-      // auto: true — print straight to the printer, never open the preview dialog
-      print: function (t, done) { return window.printKOT(t.id, done, { auto: true }); },
+      // background: nobody is standing at this screen, so no window and no message ever opens
+      // here. The POS sets auto too when somebody presses KOT, and there a preview is right.
+      print: function (t, done) { return window.printKOT(t.id, done, { auto: true, background: true }); },
       say: function (msg, kind) {
         if (window.showNotification) window.showNotification(msg, kind || 'info');
         else if (window.SX && window.SX.notify) window.SX.notify(msg, kind || 'info');
