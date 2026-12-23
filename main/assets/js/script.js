@@ -11165,6 +11165,17 @@ window.fillPrinterForms = function (s) {
 /** Shows and hides whatever the current answers make irrelevant. */
 window.showPrinterForms = function () {
   var two = rgFormCount() === 2;
+  // Coming back from two printers to one: whatever was ticked on printer 2 has nowhere left to
+  // go. Leaving it there reads as "not printed on this computer" and silently stops those tickets
+  // — which is exactly how a counter lost its KOTs without touching the KOT box at all. Move them.
+  if (!two) {
+    document.querySelectorAll('.st-job input[data-printer="2"]').forEach(function (cb) {
+      if (!cb.checked) return;
+      cb.checked = false;
+      var mate = document.querySelector('.st-job input[data-printer="1"][data-job="' + cb.getAttribute('data-job') + '"]');
+      if (mate) mate.checked = true;
+    });
+  }
   var card2 = document.getElementById('printerCard2');
   if (card2) card2.style.display = two ? '' : 'none';
   var h1 = document.getElementById('printerHeading');
