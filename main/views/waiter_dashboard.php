@@ -154,6 +154,7 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <script src="../assets/js/upi-pay.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/upi-pay.js'); ?>" defer></script>
     <?php /* The rest of the POS. script.js sends every Pay and every KOT through window.rgPosSend(),
              which lives in pos-offline.js — and only the owner's dashboard was loading it. So a
+             which lives in bill-autoprint.js — and only the owner's dashboard was loading it. So a
              waiter filling a cart and pressing Pay got "window.rgPosSend is not a function", and
              KOT answered "Network error. Please check your connection": no bill, no kitchen ticket,
              the cart still sitting there full. Same for every manager. The cart also reaches for

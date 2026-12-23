@@ -142,6 +142,7 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <script src="../assets/libs/qrcode/qrcode.min.js" defer></script>
     <script src="../assets/js/upi-pay.js?v=<?php echo $v('js/upi-pay.js'); ?>" defer></script>
     <?php /* The rest of the POS — see the note in waiter_dashboard.php. Without pos-offline.js
+    <?php /* The rest of the POS — see the note in waiter_dashboard.php. Without bill-autoprint.js
              every Pay and every KOT on this screen died on "window.rgPosSend is not a function". */ ?>
     <?php /* rg-modal.js first — see the note in waiter_dashboard.php */ ?>
     <script src="../assets/js/rg-modal.js?v=<?php echo $v('js/rg-modal.js'); ?>" defer></script>

@@ -8295,6 +8295,7 @@ function toggleGatewayProvider() {
   <script src="../assets/js/kot-studio.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/kot-studio.js'); ?>" defer></script>
   <?php /* the kitchen's ticket prints itself on the device the printer is attached to */ ?>
   <script src="../assets/js/kot-autoprint.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/kot-autoprint.js'); ?>" defer></script>
+  <script src="../assets/js/bill-autoprint.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/bill-autoprint.js'); ?>" defer></script>
   <script src="../assets/js/order-card.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/order-card.js'); ?>" defer></script>
   <script src="../assets/js/order-tabs.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/order-tabs.js'); ?>" defer></script>
   <script src="../assets/js/analytics-studio.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/analytics-studio.js'); ?>" defer></script>

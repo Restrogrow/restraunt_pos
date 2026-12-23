@@ -9890,6 +9890,9 @@ document.addEventListener("DOMContentLoaded", () => {
         window.posResetBill();
 
         const showBill = async () => {
+          // the till prints this bill itself, so whichever device polls for bills must not print
+          // it a second time (bill-autoprint.js)
+          if (window.rgBillPrinted) window.rgBillPrinted(result.order_id);
           // this device does not print bills — another one does, so not even a preview here
           if (window.rgPrinterForJob && window.rgPrinterForJob('bill') === 0) return;
           const billHtml = await buildBillPreviewHtml(cartSnapshot, subtotal, tax, showGst, total, payResult, tableLabel, billNo);
@@ -12191,7 +12194,13 @@ window.rgPrintHtmlDirect = function (htmlContent, onDone) {
   
 // Print Order
 // preset: an order made on the page instead of fetched (Tables › table bill: every order at a table, tables-studio.js)
-window.printOrder = async function(orderId, preset) {
+/**
+ * A saved order's bill. opts.background: printed by itself on a device set to print bills
+ * (bill-autoprint.js), so it must never open a window or say anything — see printKOT.
+ * Returns true when it reached a printer.
+ */
+window.printOrder = async function(orderId, preset, opts) {
+  var bgBill = !!(opts && opts.background);
   try {
     // Fetch order details
     const data = preset ? { success: true, order: preset }
@@ -12436,7 +12445,8 @@ window.printOrder = async function(orderId, preset) {
     </body></html>`
 
     const orderPrinterSettings = window.getPrinterSettings();
-    if (window.isDirectPrintMode(orderPrinterSettings.mode)) {
+    if (window.rgPrinterForJob('bill') === 0 && bgBill) return false;   // this device does not print bills
+    if (window.canDirectPrint('bill')) {
       // the printer gets the invoice as the preview shows it (escpos.js rgBillForPrinter); only if that
       // can't be made, buildBillEscPos
       const orderPicture = window.rgBillForPrinter ? await window.rgBillForPrinter(html, orderPrinterSettings) : null;
@@ -12469,11 +12479,13 @@ window.printOrder = async function(orderId, preset) {
         qrRaster: orderImages.qrRaster,
         qrLabel: 'Scan to Pay'
       });
-      const sent = await window.printDirect(escBuilder, () => showPrintPreview('Invoice #' + order.order_number, html));
-      return; // printDirect's onFail already showed the preview when sent is false
+      const sent = await window.printDirect(escBuilder, bgBill ? null : () => window.rgShowOrPrint('Invoice #' + order.order_number, html), { job: 'bill', quiet: bgBill });
+      return sent;   // onFail already showed the preview when sent is false and somebody is here
     }
 
-    showPrintPreview('Invoice #' + order.order_number, html);
+    if (bgBill) return false;
+    window.rgShowOrPrint('Invoice #' + order.order_number, html);
+    return false;
   } catch (e) {
     console.error('Print error', e);
     showSweetAlert('Failed to print order');
