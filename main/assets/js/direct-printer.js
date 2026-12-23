@@ -383,6 +383,12 @@
           if (e && e.name === 'NotFoundError') {
             if (want === 'bluetooth') {
               say('No printer was picked. If yours never appeared in the list, it is probably a classic-Bluetooth printer, which a website cannot see — pair it in Windows Bluetooth settings, then choose USB printer in Settings › Printer.', 'error');
+            } else {
+              // Same two meanings, and the serial half used to say nothing at all — so an empty
+              // list looked exactly like the button doing nothing. An empty list is the common
+              // case: a thermal printer installed with only a Windows driver has no COM port for
+              // a website to open, however well it prints from Notepad.
+              say('No printer was picked. If the list was empty, Windows has not given this printer a COM port — check Device Manager › Ports (COM & LPT). Many thermal printers need "virtual COM port" switched on in their own driver; until then use Browser / system printer.', 'error');
             }
             return false;
           }
