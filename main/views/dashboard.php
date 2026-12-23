@@ -6209,6 +6209,16 @@ function toggleGatewayProvider() {
               </div>
             </div>
 
+            <!-- Only for a printer the browser can only reach through its own print dialog -->
+            <div class="st-card" data-st-form="printer" id="printerDialogCard" style="display:none;">
+              <div class="st-card-h"><b>The print dialog</b></div>
+              <p class="st-help">A printer plugged in by USB with only a Windows driver (a POS58 and most 58mm printers) has no port a website can open, so tickets have to go through the browser's own print dialog. Skipping our preview leaves one step instead of two.</p>
+              <div class="st-jobrow">
+                <label class="st-job" style="flex:1 1 100%;"><input type="checkbox" id="printerSkipPreview"><span><b>Print without the preview window</b><small>The browser's print dialog opens straight away. Turn it off to see the ticket first.</small></span></label>
+              </div>
+              <p class="st-help">To lose the browser dialog as well, open Chrome from a shortcut with <code>--kiosk-printing</code> and make this printer the Windows default — then tickets print on their own.</p>
+            </div>
+
             <p class="st-help" id="printerJobsHint" style="margin:-4px 2px 0;"></p>
 
             <details class="st-card st-details">

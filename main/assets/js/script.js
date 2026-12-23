@@ -9749,7 +9749,7 @@ document.addEventListener("DOMContentLoaded", () => {
         qrLabel: 'Scan to Pay'
       });
       // printed, or printDirect's onFail already showed the preview: either way nothing more to show
-      await window.printDirect(escBuilder, () => showPrintPreview('Bill #' + kotNumber, billHtml));
+      await window.printDirect(escBuilder, () => window.rgShowOrPrint('Bill #' + kotNumber, billHtml));
       return null;
     }
 
@@ -9892,7 +9892,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const showBill = async () => {
           const billHtml = await buildBillPreviewHtml(cartSnapshot, subtotal, tax, showGst, total, payResult, tableLabel, billNo);
           if (billHtml === null) return; // already sent straight to the network printer
-          showPrintPreview('Bill #' + billNo, billHtml);
+          window.rgShowOrPrint('Bill #' + billNo, billHtml);
         };
 
         // new tickets (dishes not sent before): the KOT and the bar's BOT first, then the bill
@@ -10878,7 +10878,10 @@ function escapeHtml(str) {
 window.rgPrinterDefaults = {
   mode: 'browser', networkIp: '', networkPort: 9100, serialBaud: 9600, widthMM: 80,
   mode2: 'serial', networkIp2: '', networkPort2: 9100, serialBaud2: 9600, widthMM2: 80,
-  billTo: 1, kotTo: 1, botTo: 1
+  billTo: 1, kotTo: 1, botTo: 1,
+  // browser / system printer only: send straight to the print dialog instead of showing our own
+  // preview window first. One less thing to click when a printer can only be reached that way.
+  skipPreview: false
 };
 
 /** Settings saved before printers were listed by what they print. Read once, then written back. */
@@ -10924,6 +10927,7 @@ window.getPrinterSettings = function () {
     merged.networkPort2 = port(merged.networkPort2);
     merged.serialBaud2 = baud(merged.serialBaud2);
 
+    merged.skipPreview = merged.skipPreview === true || merged.skipPreview === 'true';
     merged.billTo = to(merged.billTo);
     merged.kotTo = to(merged.kotTo);
     merged.botTo = to(merged.botTo);
@@ -11088,7 +11092,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (mode) mode.addEventListener('change', window.showPrinterForms);
   });
   // a job belongs to one printer: ticking it here unticks it there
-  document.querySelectorAll('.st-job input[type=checkbox]').forEach(function (cb) {
+  document.querySelectorAll('.st-job input[data-job]').forEach(function (cb) {
     cb.addEventListener('change', function () {
       if (cb.checked) {
         var job = cb.getAttribute('data-job'), mine = cb.getAttribute('data-printer');
@@ -11154,7 +11158,10 @@ window.fillPrinterForms = function (s) {
     set('printerSerialBaud', String(p.serialBaud || 9600));
   });
 
-  document.querySelectorAll('.st-job input[type=checkbox]').forEach(function (cb) {
+  var skip = document.getElementById('printerSkipPreview');
+  if (skip) skip.checked = !!s.skipPreview;
+
+  document.querySelectorAll('.st-job input[data-job]').forEach(function (cb) {
     var job = RG_JOBS.filter(function (j) { return j.key === cb.getAttribute('data-job'); })[0];
     cb.checked = job && s[job.field] === parseInt(cb.getAttribute('data-printer'), 10);
   });
@@ -11192,6 +11199,15 @@ window.showPrinterForms = function () {
     if (dev) dev.style.display = (mode === 'bluetooth' || mode === 'serial') ? 'block' : 'none';
     window.paintPrinterCard(n);
   });
+
+  var dialogCard = document.getElementById('printerDialogCard');
+  if (dialogCard) {
+    var viaDialog = [1, 2].some(function (n) {
+      var el = rgEl(n, 'printerModeSelect');
+      return el && el.value === 'browser' && (n === 1 || two);
+    });
+    dialogCard.style.display = viaDialog ? '' : 'none';
+  }
 
   window.paintPrinterJobsHint();
   window.paintPrinterStatus();
@@ -11446,6 +11462,8 @@ window.savePrinterSettingsForm = function (quiet) {
   // what each kind of ticket is ticked for, one printer or two — unticked everywhere means this
   // device does not print it, which is how a bar till stays out of the kitchen's way
   RG_JOBS.forEach(function (j) { patch[j.field] = rgJobPrinter(j.key); });
+  var skipBox = document.getElementById('printerSkipPreview');
+  if (skipBox) patch.skipPreview = !!skipBox.checked;
 
   window.savePrinterSettings(patch);
 
@@ -11963,7 +11981,7 @@ window.printKOT = async function(kotId, onClose, opts) {
       // the paper. Conflating the two is what made a browser-mode till stop printing entirely:
       // a preview window is exactly right in front of a person, and exactly wrong in a kitchen.
       const bg = !!(opts && opts.background);
-      const preview = bg ? once : () => showPrintPreview(label + ' #' + kot.kot_number, html, once);
+      const preview = bg ? once : () => window.rgShowOrPrint(label + ' #' + kot.kot_number, html, once);
       // printDirect routes the job itself: the kitchen printer, the bar's own network printer, or
       // the printer the bills come out of (Settings › Printer)
       const sent = await window.printDirect(escBuilder, preview, { job: kotJob, quiet: bg });
@@ -11975,7 +11993,7 @@ window.printKOT = async function(kotId, onClose, opts) {
     // asked for the ticket — pressing KOT at the till included — and never on a screen printing
     // by itself, where a window nobody closes would pile up every few seconds.
     if (opts && opts.background) { if (typeof onClose === 'function') onClose(); return false; }
-    showPrintPreview(label + ' #' + kot.kot_number, html, onClose);
+    window.rgShowOrPrint(label + ' #' + kot.kot_number, html, onClose);
     return false;
   } catch (e) {
     console.error('Print error', e);
@@ -11997,6 +12015,59 @@ window.printSentTickets = function (result, then) {
   next();
 };
 
+
+/**
+ * Print a receipt with no window of our own: a hidden iframe, then its print dialog.
+ *
+ * For a printer a website cannot reach — a USB printer-class device like a POS58, which Windows
+ * gives a USB001 port and never a COM port — the browser dialog is the only route to paper, and
+ * our preview on top of it made two clicks out of one. With "Print without the preview window"
+ * on, this is used instead and only the browser dialog is left.
+ *
+ * An iframe, not a popup: the modal Print button opens a window, and a popup blocker silently
+ * eats it. Waits for the images (logo, payment QR) before printing, or they come out missing.
+ */
+window.rgShowOrPrint = function (title, htmlContent, onDone) {
+  if (window.getPrinterSettings().skipPreview) return window.rgPrintHtmlDirect(htmlContent, onDone);
+  return showPrintPreview(title, htmlContent, onDone);
+};
+
+window.rgPrintHtmlDirect = function (htmlContent, onDone) {
+  var frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;';
+  var finished = false;
+  var finish = function () {
+    if (finished) return;
+    finished = true;
+    setTimeout(function () { try { frame.remove(); } catch (e) {} }, 2000);
+    if (typeof onDone === 'function') onDone();
+  };
+  var fired = false;
+  var fire = function () {
+    if (fired) return;
+    fired = true;
+    try {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    } catch (e) { console.warn('direct print', e); }
+    finish();
+  };
+  document.body.appendChild(frame);
+  try {
+    var doc = frame.contentDocument || frame.contentWindow.document;
+    doc.open();
+    doc.write(String(htmlContent));
+    doc.close();
+  } catch (e) {
+    console.warn('direct print', e);
+    finish();
+    return;
+  }
+  frame.onload = function () { setTimeout(fire, 120); };
+  // onload can have gone already for a document written in: never leave a ticket unprinted
+  setTimeout(fire, 1500);
+};
 
   // --- Print Preview Helper ---
   // Shows an on-screen preview of the printable content before actually printing
