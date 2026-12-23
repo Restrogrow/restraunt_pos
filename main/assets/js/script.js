@@ -9890,6 +9890,8 @@ document.addEventListener("DOMContentLoaded", () => {
         window.posResetBill();
 
         const showBill = async () => {
+          // this device does not print bills — another one does, so not even a preview here
+          if (window.rgPrinterForJob && window.rgPrinterForJob('bill') === 0) return;
           const billHtml = await buildBillPreviewHtml(cartSnapshot, subtotal, tax, showGst, total, payResult, tableLabel, billNo);
           if (billHtml === null) return; // already sent straight to the network printer
           window.rgShowOrPrint('Bill #' + billNo, billHtml);
@@ -11816,8 +11818,16 @@ window.printKOT = async function(kotId, onClose, opts) {
     const accent = isBot ? '#6d28d9' : '#dc2626';
     // this device does not print bar tickets: nothing prints by itself — but the Print button
     // still does, on whatever prints the kitchen's tickets here
+    // Where this ticket would come out, and whether this device prints it at all. A counter can
+    // leave every box in Settings > Printer unticked because a phone or the kitchen screen does
+    // the printing; a ticket sent from here must then appear there and nowhere else, with no
+    // window opening here either. Pressing Print by hand still works — that is somebody asking.
     const botOff = isBot && window.rgPrinterForJob('bot') === 0;
-    if (botOff && opts && opts.auto) { if (typeof onClose === 'function') onClose(); return; }
+    const kotJob = isBot && !botOff ? 'bot' : 'kot';
+    if (window.rgPrinterForJob(kotJob) === 0 && opts && opts.auto) {
+      if (typeof onClose === 'function') onClose();
+      return false;
+    }
 
     // Fetch restaurant info
     let restaurantInfo = {
@@ -11955,9 +11965,6 @@ window.printKOT = async function(kotId, onClose, opts) {
       </div>
     </body></html>`;
 
-    // tickets go to the kitchen printer when there is one, else to the printer bills come out of.
-    // A bar ticket set to "Don't print" was asked for by hand, so it prints with the kitchen's.
-    const kotJob = isBot && !botOff ? 'bot' : 'kot';
     if (window.canDirectPrint(kotJob)) {
       // the phone app's KOT layout (escpos.js buildKotEscPos)
       const escBuilder = window.buildKotEscPos({
