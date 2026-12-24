@@ -169,6 +169,16 @@
       return;
     }
     var cur = o.payment_status || 'Pending', method = o.payment_method || 'Cash';
+    // An unsettled order carries "Due" as its method — a placeholder for "nothing collected
+    // yet", not a way to pay. The window opened on it, so settling a cash sale meant switching
+    // off Due first. Open on cash instead. This only changes what starts selected: "method"
+    // still holds what the order says, so Due stays among the choices, and the save still
+    // compares against it to notice that the method has changed.
+    var openOn = method;
+    if (!openOn || openOn === 'Due') {
+      var cashM = own.filter(function (m) { return /^cash$/i.test(m.name || ''); })[0];
+      openOn = cashM ? cashM.name : (own[0] ? own[0].name : 'Cash');
+    }
     // what the status buttons open on — the order's own state unless the caller asked for another
     var preset = (opts && opts.preset) || cur;
     var total = Math.max(+o.total || 0, 0);
@@ -183,12 +193,12 @@
     var due = total;
     var amt = {};        // method name -> amount
     var touched = {};    // the cashier typed this one themselves, so stop auto-filling it
-    amt[method] = due;
+    amt[openOn] = due;
 
     var html = '<div class="rgp">' +
       '<div class="rgp-sum"><div><small>Order</small><b>#' + esc(o.order_number || o.id) + '</b></div><div class="r"><small>Total</small><b>' + esc(money) + '</b></div></div>' +
       '<div class="rgp-l">Paid by <span class="rgp-hint">tap more than one to split the bill</span></div>' +
-      '<div class="rgp-opts" data-g="m">' + mList.map(function (m) { return '<button type="button" data-v="' + esc(m.name) + '"' + (m.name === method ? ' class="on"' : '') + '>' + ic(m.icon) + esc(m.name) + '</button>'; }).join('') + '</div>' +
+      '<div class="rgp-opts" data-g="m">' + mList.map(function (m) { return '<button type="button" data-v="' + esc(m.name) + '"' + (m.name === openOn ? ' class="on"' : '') + '>' + ic(m.icon) + esc(m.name) + '</button>'; }).join('') + '</div>' +
       '<div class="rgp-amts" data-g="amts"></div>' +
       '<div class="rgp-bal" data-g="bal"></div>' +
       '<div class="rgp-l">Payment</div><div class="rgp-opts" data-g="s">' + ['Paid', 'Partially Paid', 'Pending', 'Refunded'].map(function (s) {
