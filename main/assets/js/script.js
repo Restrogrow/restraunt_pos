@@ -11828,7 +11828,9 @@ async function completeKOT(kotId) {
         // The ticket is done, so the KOT board is the wrong place to be left standing — what it
         // became is an order now. Move to Orders first and open it there, so closing the modal
         // leaves the till looking at the order rather than back on a board it has left.
-        if (window.showPage) window.showPage('ordersPage');
+        // Only the owner dashboard has that page. A waiter or manager screen would hide the page
+        // it is on and show nothing in its place, so there we stay put and open the order in place.
+        if (window.showPage && document.getElementById('ordersPage')) window.showPage('ordersPage');
         setTimeout(function () { window.showFullOrderDetails(data.order_id); }, 450);
       }
       if (typeof window.renderTableMap === 'function' && document.getElementById('tableMapContainer')) {
