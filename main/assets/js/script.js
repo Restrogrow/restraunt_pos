@@ -12499,17 +12499,6 @@ window.printOrder = async function(orderId, preset, opts) {
           <span class="label">TOTAL AMOUNT</span>
           <span class="value">${formatCurrency(total)}</span>
         </div>
-        ${paymentStatus === 'Paid' || paymentStatus === 'Refunded' ? `
-        <div class="total-row">
-          <span class="label">${paymentStatus === 'Refunded' ? 'REFUNDED' : 'PAID'}</span>
-          <span class="value">${escapeHtml(paymentMethod)}</span>
-        </div>
-        ` : `
-        <div class="total-row grand" style="border-top:1px dashed #111;">
-          <span class="label">${paymentStatus === 'Partially Paid' ? 'STILL TO PAY' : 'NOT PAID YET'}</span>
-          <span class="value">${formatCurrency(total)}</span>
-        </div>
-        `}
       </div>
 
       ${restaurantInfo.phone ? `
