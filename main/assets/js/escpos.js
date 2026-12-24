@@ -321,14 +321,18 @@
     table.lines.forEach(function (l) { p.line(l); });
     dash();
     // the counts line up under the QTY column above, so the bill reads as a table
-    var qtyRow = function (label, value) {
+    // The name column narrows when the money columns grow, and the label was then cut mid-word —
+    // a bill reading "Total Quant" where it means Total Quantity. Fall back to a shorter wording
+    // instead, and only cut if even that will not fit.
+    var qtyRow = function (label, short, value) {
       var l = String(label);
+      if (l.length > table.nameW) l = String(short);
       if (l.length > table.nameW) l = l.slice(0, table.nameW);
       return l.padEnd(table.nameW) + ' ' + String(value).padStart(table.qtyW);
     };
     var totalQty = (o.items || []).reduce(function (s, it) { return s + (Number(it.quantity) || 0); }, 0);
-    p.line(qtyRow('Total Items', (o.items || []).length));
-    p.line(qtyRow('Total Quantity', totalQty));
+    p.line(qtyRow('Total Items', 'Items', (o.items || []).length));
+    p.line(qtyRow('Total Quantity', 'Total Qty', totalQty));
     p.bold(true).line(padLine('  Sub Total', fmtAmount(o.subtotal), width)).bold(false);
     (o.discounts || []).forEach(function (d) { if (Number(d[1]) > 0) p.line(padLine('  ' + d[0], '-' + fmtAmount(d[1]), width)); });
     if (Number(o.tax) > 0) p.line(padLine('  ' + (o.taxLabel || 'Tax'), fmtAmount(o.tax), width));
