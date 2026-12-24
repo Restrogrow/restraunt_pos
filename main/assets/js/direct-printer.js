@@ -90,7 +90,18 @@
   var claimed = [];
   function claim(slot, thing) { release(slot); if (thing) claimed.push({ slot: slot, thing: thing }); }
   function release(slot) { claimed = claimed.filter(function (c) { return c.slot !== slot; }); }
-  function heldBy(thing) { var c = claimed.filter(function (x) { return x.thing === thing; })[0]; return c ? c.slot : null; }
+  // Two calls to requestDevice()/getDevices() hand back DIFFERENT JavaScript objects for the same
+  // physical printer, so comparing with === never matched and this guard never fired: both slots
+  // could be pointed at one printer, and a bill and a ticket printing together then interleaved
+  // their bytes down the one channel and came out as nothing. Compare by the device id, which is
+  // stable per printer. Not by name — two of the same model share a name ("58Printer" twice) and
+  // are genuinely two printers.
+  function sameThing(a, c) {
+    if (a === c) return true;
+    if (!a || !c) return false;
+    return typeof a.id === 'string' && a.id !== '' && a.id === c.id;
+  }
+  function heldBy(thing) { var c = claimed.filter(function (x) { return sameThing(x.thing, thing); })[0]; return c ? c.slot : null; }
 
   /**
    * One printer. cfg:
@@ -520,6 +531,31 @@
       baud: function () { return global.getPrinterN(n).serialBaud; }
     };
   }
+  // One printer saved into BOTH slots is a setup that can never work: the two slots open the one
+  // channel, and a bill and a ticket printing together interleave down it and come out as nothing.
+  // It could be reached before heldBy() compared ids, so repair it rather than leave the till
+  // silently not printing: everything the second slot was printing moves to the first, and the
+  // second is cleared. Only when the ids match, so two printers of the same model are untouched.
+  function foldDuplicatePrinter() {
+    var a, c;
+    try {
+      a = JSON.parse(localStorage.getItem('printerDevice') || 'null');
+      c = JSON.parse(localStorage.getItem('printerDevice:kot') || 'null');
+    } catch (e) { return; }
+    if (!a || !c || a.kind !== 'bluetooth' || c.kind !== 'bluetooth') return;
+    if (!a.id || a.id !== c.id) return;
+    var raw;
+    try { raw = JSON.parse(localStorage.getItem('printerSettings') || '{}'); } catch (e) { return; }
+    ['billTo', 'kotTo', 'botTo'].forEach(function (k) { if (parseInt(raw[k], 10) === 2) raw[k] = 1; });
+    try {
+      localStorage.setItem('printerSettings', JSON.stringify(raw));
+      localStorage.removeItem('printerDevice:kot');
+    } catch (e) { return; }
+    pushLog('bill', ['one printer was saved in both slots — everything now prints on', String(a.name || 'it')]);
+    if (global.showNotification) global.showNotification('Both printer slots held the same printer, so everything now prints on ' + (a.name || 'it') + '. Add a second printer in Settings > Printer if you have one.', 'info');
+  }
+  try { foldDuplicatePrinter(); } catch (e) {}
+
   var channels = {
     bill: makeChannel('bill', printerCfg(1, 'printerDevice')),
     kot: makeChannel('kot', printerCfg(2, 'printerDevice:kot'))
