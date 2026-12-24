@@ -18263,3 +18263,23 @@ window.renderTableMap = async function(force) {
 };
 
 })();
+
+// The cart pins its totals and its Pay row to the bottom while the item list scrolls between them.
+// The totals have to sit exactly one Pay row up, and that row is a different height in the owner's
+// skin than on a staff till, and taller again when the buttons wrap on a narrow screen — so it is
+// measured and published as --pos-actions-h rather than guessed in the stylesheet.
+(function posCartPinOffset() {
+  function wire() {
+    document.querySelectorAll('.pos-cart-section').forEach(function (sec) {
+      var acts = sec.querySelector('.pos-cart-actions');
+      if (!acts || sec.dataset.pinWired) return;
+      sec.dataset.pinWired = '1';
+      var set = function () { sec.style.setProperty('--pos-actions-h', acts.offsetHeight + 'px'); };
+      set();
+      if (window.ResizeObserver) new ResizeObserver(set).observe(acts);
+      window.addEventListener('resize', set);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  else wire();
+})();

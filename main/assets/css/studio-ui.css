@@ -1860,8 +1860,8 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
 .ps .pos-table-select { margin-bottom: 12px; }
 .ps .pos-table-select label { margin-bottom: 6px; color: var(--sx-muted); font-size: .78rem; font-weight: 800; }
 .ps .pos-table-select select { width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid var(--sx-line); border-radius: 12px; font: inherit; font-size: .92rem; background: #fff; }
-.ps .cart-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px dashed #eef0f3; }
-.ps .cart-item-name { color: var(--sx-ink); font-size: .9rem; font-weight: 700; } .ps .cart-item-price { color: var(--sx-faint); font-size: .76rem; }
+.ps .cart-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px dashed #eef0f3; }
+.ps .cart-item-name { color: var(--sx-ink); font-size: .82rem; font-weight: 700; } .ps .cart-item-price { color: var(--sx-faint); font-size: .7rem; }
 .ps .cart-item-controls { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: #f3f4f6; }
 .ps .cart-qty-btn { width: 32px; height: 32px; border: 0; border-radius: 9px; background: #fff; color: var(--sx-ink); font-size: 1.1rem; font-weight: 800; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .ps .cart-qty-btn:active { transform: scale(.94); }
@@ -1869,7 +1869,8 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
 .ps .cart-item-total { min-width: 64px; color: var(--sx-ink); font-weight: 800; text-align: right; }
 .ps .empty-cart .material-symbols-rounded { font-size: 3rem; }
 .ps .pos-cart-summary { padding: 12px 14px; border-radius: 14px; background: #f9fafb; }
-.ps .cart-summary-row.total { font-size: 1.15rem; font-weight: 800; color: var(--sx-ink); }
+.ps .cart-summary-row.total { font-size: 1.02rem; font-weight: 800; color: var(--sx-ink); }
+.ps .pos-cart-summary { position: sticky; bottom: var(--pos-actions-h, 76px); z-index: 2; }
 /* Pay, Hold and KOT share the bill column's width, whatever it is. They used to be flex items with
    .btn's 100 px minimum, which needs 316 px — and from 1025 to 1400 px the column gives them 246 px,
    so KOT ran past the right of a card that hides its overflow and was cut in half. A grid of equal

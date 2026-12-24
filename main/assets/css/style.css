@@ -3534,8 +3534,8 @@ select:focus {
 .cart-item {
   background: #f8f9fa;
   border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -3548,13 +3548,13 @@ select:focus {
 .cart-item-name {
   font-weight: 600;
   color: #151A2D;
-  font-size: 0.95rem;
-  margin-bottom: 4px;
+  font-size: 0.84rem;
+  margin-bottom: 2px;
 }
 
 .cart-item-price {
   color: #666;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
 }
 
 .cart-item-controls {
@@ -3607,13 +3607,13 @@ select:focus {
 .cart-summary-row {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
   color: #666;
-  font-size: 0.95rem;
+  font-size: 0.84rem;
 }
 
 .cart-summary-row.total {
-  font-size: 1.2rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: #151A2D;
   margin-top: 10px;
@@ -8332,3 +8332,9 @@ body, html {
 /* Pay/Hold/KOT stay on the bottom edge of the cart while everything above it scrolls, so a tall
    Dine-in cart (table picker plus customer box plus totals) cannot push them off the screen. */
 .pos-cart-actions { position: sticky; bottom: 0; z-index: 3; background: #fff; padding-top: 8px; }
+
+
+/* The totals sit on the bottom edge too, one Pay row up, so Subtotal/Discount/Total stay in view
+   while the item list scrolls between them. The offset is the measured height of that row, set as
+   --pos-actions-h in script.js, because it changes with the skin and how the buttons wrap. */
+.pos-cart-summary { position: sticky; bottom: var(--pos-actions-h, 76px); z-index: 2; background: #fff; }
