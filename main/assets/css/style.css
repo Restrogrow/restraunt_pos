@@ -3314,7 +3314,10 @@ select:focus {
   display: grid;
   grid-template-columns: 1fr 400px;
   gap: 20px;
-  height: calc(100vh - 200px);
+  /* Everything above the POS on a staff till — topbar, tabs, order-type row — comes to 248px, so
+     taking off 200 left the cart hanging ~50px below the window with the Pay row at its foot.
+     The owner skin locks its own container separately (studio-ui.css). */
+  height: calc(100vh - 250px);
 }
 
 .pos-menu-section {
@@ -3501,7 +3504,7 @@ select:focus {
 .pos-cart-items {
   flex: 1;
   /* never let the surrounding rows squeeze the item list away entirely — see studio-ui.css */
-  min-height: 150px;
+  min-height: 120px;
   overflow-y: auto;
   margin-bottom: 20px;
 }
@@ -8324,3 +8327,8 @@ body, html {
     overflow-y: auto;
   }
 }
+
+
+/* Pay/Hold/KOT stay on the bottom edge of the cart while everything above it scrolls, so a tall
+   Dine-in cart (table picker plus customer box plus totals) cannot push them off the screen. */
+.pos-cart-actions { position: sticky; bottom: 0; z-index: 3; background: #fff; padding-top: 8px; }

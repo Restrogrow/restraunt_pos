@@ -1922,7 +1922,11 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
    the cashier could not see what they had rung up. The list keeps a floor it cannot shrink past,
    and the cart itself scrolls when even that will not fit, so Pay stays reachable. */
 .ps .pos-cart-section { min-height: 0; overflow: hidden auto; }
-.ps .pos-cart-items { flex: 1 1 auto; min-height: 150px; overflow-y: auto; }
+.ps .pos-cart-items { flex: 1 1 auto; min-height: 120px; overflow-y: auto; }
+/* Pay/Hold/KOT ride along the bottom of the cart however tall the rows above come to. The list
+   having a floor means the cart can outgrow its box on a laptop, and these would then sit below
+   the fold — which is why the list used to be allowed to vanish instead. Now neither has to go. */
+.ps .pos-cart-actions { position: sticky; bottom: 0; z-index: 3; background: #fff; padding-top: 8px; margin-top: auto; }
 .ps .pos-cart-header, .ps .pos-table-select, .ps .pos-cart-summary, .ps .pos-cart-actions { flex: 0 0 auto; }
 
 /* Fit the POS to the viewport so the page itself never scrolls: the menu grid and the cart item
