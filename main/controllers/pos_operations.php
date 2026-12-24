@@ -1147,6 +1147,7 @@ function handleListOpenBills($conn, $restaurant_id) {
     require_once __DIR__ . '/../config/soft_delete_helpers.php';
     ensureOrderSoftDeleteColumns($conn);
     $stmt = $conn->prepare("SELECT o.id, o.order_number, o.table_id, t.table_number, o.total, o.created_at, o.customer_name,
+            o.payment_status, o.payment_method,   -- so the list can offer Mark paid without guessing how the bill stands
             (SELECT COALESCE(SUM(quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
             (SELECT COUNT(*) FROM kot k WHERE k.order_id = o.id) AS kot_count
         FROM orders o LEFT JOIN tables t ON t.id = o.table_id

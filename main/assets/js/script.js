@@ -9251,6 +9251,8 @@ document.addEventListener("DOMContentLoaded", () => {
   async function loadOpenAndHeld() {
     let running = [], held = [];
     try { const a = await heldOrdersRequest('list_open_bills'); running = (a && a.success && a.orders) || []; } catch (e) {}
+    window._rgOpenBills = {};
+    running.forEach(o => { window._rgOpenBills[parseInt(o.id, 10)] = o; });
     try { const b = await heldOrdersRequest('list_held'); held = (b && b.success && b.orders) || []; } catch (e) {}
     return { running, held };
   }
@@ -9311,12 +9313,28 @@ document.addEventListener("DOMContentLoaded", () => {
             '<div style="font-weight:600;">' + escapeHtml(o.order_number) + ' · ' + (o.table_number ? 'Table ' + escapeHtml(o.table_number) : 'Takeaway') + '</div>' +
             '<div style="font-size:0.8rem;color:#6b7280;">' + n + (n === 1 ? ' item · ' : ' items · ') + cur + parseFloat(o.total).toFixed(2) + (time ? ' · ' + time : '') + '</div></div>' +
           (kind === 'running'
-            ? '<button type="button" class="btn btn-primary" style="padding:6px 12px;width:auto;flex:0 0 auto;" onclick="resumeOpenBill(' + id + ')">Add more</button>'
+            ? '<button type="button" class="btn" style="padding:6px 10px;width:auto;flex:0 0 auto;background:#16a34a;color:#fff;border:none;" onclick="payOpenBill(' + id + ')">Pay</button>' +
+              '<button type="button" class="btn btn-primary" style="padding:6px 12px;width:auto;flex:0 0 auto;" onclick="resumeOpenBill(' + id + ')">Add more</button>'
             : '<button type="button" class="btn btn-primary" style="padding:6px 12px;width:auto;flex:0 0 auto;" onclick="resumeHeldOrder(' + id + ')">Resume</button>' +
               '<button type="button" class="btn btn-secondary" style="padding:6px 8px;width:40px;min-width:0;flex:0 0 40px;" title="Discard" onclick="discardHeldOrder(' + id + ')"><span class="material-symbols-rounded" style="font-size:1.1rem;vertical-align:middle;">delete</span></button>') +
         '</div>';
       }).join('');
   }
+
+
+  // Settle an open tab straight from the Open bills list. The payment window reads the order out
+  // of the orders cache, and these bills come from their own query, so each one is put there
+  // first — otherwise the button reports it cannot read the order. The list closes before the
+  // window opens, so the two are never stacked.
+  window.payOpenBill = function (orderId) {
+    const row = (window._rgOpenBills || {})[orderId];
+    if (row) {
+      window._rgOrders = window._rgOrders || {};
+      window._rgOrders[orderId] = Object.assign({}, window._rgOrders[orderId] || {}, row);
+    }
+    closeHeldOrders();
+    if (typeof window.markOrderPaid === 'function') window.markOrderPaid(orderId);
+  };
 
   // Pull a running tab back into the cart. The bill is NOT retired: it stays
   // open exactly as it was. Everything loaded is marked as already sent, so
@@ -11874,12 +11892,18 @@ async function completeKOT(kotId) {
     const data = await response.json();
     
     if (data.success) {
-      showNotification(data.order_number ? `KOT completed! Order #${data.order_number} created.` : 'KOT completed. The order is in Orders.', 'success');
+      showNotification(data.order_number ? `KOT completed! Order #${data.order_number} created.` : (data.message || 'KOT completed. The order is in Orders.'), 'success');
       loadKOTOrders(); // Reload KOT orders immediately
       // The order it just made, opened then and there. Telling someone it "is in Orders" and
       // leaving them to go and find it is how an unpaid order gets forgotten — this is the one
       // moment the person is looking at it, so this is where it should be payable and printable.
-      if (data.order_id && window.showFullOrderDetails) {
+      //
+      // Unless the order is not finished. An order with a kitchen ticket and a bar ticket is done
+      // when both are: pulling the till off the board and putting the bill in front of it while
+      // the bar still has drinks to make is wrong twice over — the board is where the person still
+      // has work to do, and a bill that lands under a finger mid-tap is a bill that gets settled
+      // by accident.
+      if (data.order_id && window.showFullOrderDetails && !(+data.other_tickets_open > 0)) {
         // The ticket is done, so the KOT board is the wrong place to be left standing — what it
         // became is an order now. Move to Orders first and open it there, so closing the modal
         // leaves the till looking at the order rather than back on a board it has left.
