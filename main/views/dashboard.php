@@ -484,6 +484,10 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <?php echo countryJsGlobals(restaurantCountryInfo(getConnection(), $restaurant_id)); ?>
     <?php require_once __DIR__ . '/../config/bill_rules.php'; $bill_rule = billRules(getConnection(), (string)$restaurant_id); ?>
     window.pricesIncludeTax = <?php echo $bill_rule['inclusive'] ? 'true' : 'false'; ?>; window.serviceChargePercent = <?php echo json_encode($bill_rule['service_percent']); ?>;
+    <?php require_once __DIR__ . '/../config/kot_flow.php'; ?>
+    // How many steps a kitchen ticket takes (Settings > Ordering). Emitted here rather than
+    // waiting for get_kot.php, because Orders needs it too and never calls that.
+    window.rgKotFlow = <?php echo json_encode(kotFlow(getConnection(), (string)$restaurant_id)); ?>;
     window.restaurantCustomDomain = <?php echo json_encode($restaurant_custom_domain, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
     window.restaurantEmbedEnabled = <?php echo json_encode((bool)$restaurant_embed_enabled, JSON_HEX_TAG); ?>;
     // a brand outlet's website address (relative on the platform, https:// on the brand's own domain), else ''

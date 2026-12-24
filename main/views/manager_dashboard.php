@@ -118,6 +118,10 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
         require_once __DIR__ . '/../config/bill_rules.php';
         $bill_rule = billRules(getConnection(), (string)$restaurant_id); ?>
         window.pricesIncludeTax = <?php echo $bill_rule['inclusive'] ? 'true' : 'false'; ?>;
+    <?php require_once __DIR__ . '/../config/kot_flow.php'; ?>
+    // How many steps a kitchen ticket takes (Settings > Ordering). Emitted here rather than
+    // waiting for get_kot.php, because Orders needs it too and never calls that.
+    window.rgKotFlow = <?php echo json_encode(kotFlow(getConnection(), (string)$restaurant_id)); ?>;
         window.serviceChargePercent = <?php echo json_encode($bill_rule['service_percent']); ?>;
         window.restaurant_id = <?php echo json_encode($restaurant_id); ?>;
         window.STAFF = {

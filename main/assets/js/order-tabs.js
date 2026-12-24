@@ -19,6 +19,15 @@
   function statusOf(o) { return String((o && o.order_status) || 'Pending'); }
   // second row under Ongoing: one chip per stage
   var STAGES = [['Pending', 'New'], ['Scheduled', 'Scheduled'], ['Accepted', 'Accepted'], ['Preparing', 'Preparing'], ['Ready', 'Ready'], ['Served', 'Served']];
+  // A one-step kitchen (Settings > Ordering > Kitchen ticket steps) never puts an order through
+  // scheduled, accepted, cooking, ready or served - its ticket goes in, it comes out, the order is
+  // done - so those chips can only ever read 0 and are five things to scan past on every glance.
+  // New is the only stage an order rests at there. Anything left over from before the setting
+  // changed is still in All ongoing, which is the chip that opens by default.
+  function stagesFor() {
+    if (window.rgKotFlow !== 'simple') return STAGES;
+    return STAGES.filter(function (x) { return x[0] === 'Pending'; });
+  }
   // order type (Online Orders): All · Delivery · Dine-in · Takeaway, from the order_type field
   var TYPES = [['all', 'All types', 'list'], ['delivery', 'Delivery', 'two_wheeler'], ['dinein', 'Dine-in', 'restaurant'], ['takeaway', 'Takeaway', 'shopping_bag']];
   var TYPED = { online: true };
@@ -88,7 +97,7 @@
     sub.hidden = false;
     var ongoing = st.orders.filter(function (o) { return GROUPS.ongoing.test(statusOf(o)); });
     var chip = function (v, label, n) { var on = (st.sub || '') === v; return '<button type="button" class="ot-chip' + (on ? ' on' : '') + (n ? '' : ' zero') + (v ? ' st-' + v.toLowerCase() : '') + '" data-ot-key="' + key + '" data-ot-sub="' + v + '" aria-pressed="' + on + '">' + label + '<em>' + n + '</em></button>'; };
-    sub.innerHTML = chip('', 'All ongoing', ongoing.length) + STAGES.map(function (x) { var lb = st.type === 'takeaway' && x[0] === 'Served' ? 'Picked up' : st.type === 'delivery' && x[0] === 'Served' ? 'Out for delivery' : (st.type === 'takeaway' || st.type === 'delivery') && x[0] === 'Ready' ? 'Ready for pickup' : x[1]; return chip(x[0], lb, ongoing.filter(function (o) { return statusOf(o) === x[0]; }).length); }).join('');
+    sub.innerHTML = chip('', 'All ongoing', ongoing.length) + stagesFor().map(function (x) { var lb = st.type === 'takeaway' && x[0] === 'Served' ? 'Picked up' : st.type === 'delivery' && x[0] === 'Served' ? 'Out for delivery' : (st.type === 'takeaway' || st.type === 'delivery') && x[0] === 'Ready' ? 'Ready for pickup' : x[1]; return chip(x[0], lb, ongoing.filter(function (o) { return statusOf(o) === x[0]; }).length); }).join('');
   }
 
   /** called by displayOrders / displayOnlineOrders with the full list; returns the orders to show */
