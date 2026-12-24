@@ -1916,8 +1916,13 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
 .ps .pos-menu-section, .ps .pos-cart-section { min-width: 0; }
 
 /* ── POS cart: keep the totals + Pay/Hold/KOT pinned; only the item list scrolls ── */
-.ps .pos-cart-section { min-height: 0; overflow: hidden; }
-.ps .pos-cart-items { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* The pinning below only works while there is height to go round. On a laptop the header, table
+   picker, totals and buttons come to more than the cart is tall, and the item list — the one part
+   that was allowed to shrink — was squeezed to nothing: the items were in the page, 0px high, so
+   the cashier could not see what they had rung up. The list keeps a floor it cannot shrink past,
+   and the cart itself scrolls when even that will not fit, so Pay stays reachable. */
+.ps .pos-cart-section { min-height: 0; overflow: hidden auto; }
+.ps .pos-cart-items { flex: 1 1 auto; min-height: 150px; overflow-y: auto; }
 .ps .pos-cart-header, .ps .pos-table-select, .ps .pos-cart-summary, .ps .pos-cart-actions { flex: 0 0 auto; }
 
 /* Fit the POS to the viewport so the page itself never scrolls: the menu grid and the cart item

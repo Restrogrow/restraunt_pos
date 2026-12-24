@@ -3449,6 +3449,7 @@ select:focus {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  overflow-y: auto;   /* short screens: scroll the cart rather than crush the item list */
 }
 
 .pos-cart-header {
@@ -3499,7 +3500,8 @@ select:focus {
 
 .pos-cart-items {
   flex: 1;
-  min-height: 0;
+  /* never let the surrounding rows squeeze the item list away entirely — see studio-ui.css */
+  min-height: 150px;
   overflow-y: auto;
   margin-bottom: 20px;
 }
