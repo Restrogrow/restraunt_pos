@@ -18269,7 +18269,28 @@ window.renderTableMap = async function(force) {
 // skin than on a staff till, and taller again when the buttons wrap on a narrow screen — so it is
 // measured and published as --pos-actions-h rather than guessed in the stylesheet.
 (function posCartPinOffset() {
+  // How much height the POS actually has: the window, less whatever sits above it. That differs
+  // per dashboard — about 150px on the owner's, about 248 on a staff till — and the stylesheets
+  // used to each guess their own number, which is how the cart ended up hanging below the window
+  // on the tills. Measured from the document, not the viewport, so a scrolled page reads the same.
+  function fit() {
+    document.querySelectorAll('.pos-container').forEach(function (c) {
+      var topInPage = c.getBoundingClientRect().top + (window.scrollY || window.pageYOffset || 0);
+      c.style.setProperty('--pos-fit', Math.max(320, window.innerHeight - topInPage - 12) + 'px');
+    });
+  }
+
   function wire() {
+    // A hidden page measures as nothing, so the first reading is taken when the POS is opened,
+    // not when the script runs. Re-read on resize, and whenever the page is shown again.
+    var pos = document.getElementById('posPage');
+    if (pos) {
+      new MutationObserver(function () {
+        if (pos.classList.contains('active')) setTimeout(fit, 0);
+      }).observe(pos, { attributes: true, attributeFilter: ['class'] });
+      if (pos.classList.contains('active')) fit();
+    }
+    window.addEventListener('resize', fit);
     document.querySelectorAll('.pos-cart-section').forEach(function (sec) {
       var acts = sec.querySelector('.pos-cart-actions');
       if (!acts || sec.dataset.pinWired) return;

@@ -442,6 +442,8 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
   <!-- Critical CSS -->
   <link rel="stylesheet" href="../assets/css/style.css?v=<?php echo @filemtime(__DIR__ . '/../assets/css/style.css'); ?>">
   <link rel="stylesheet" href="../assets/css/studio-ui.css?v=<?php echo @filemtime(__DIR__ . '/../assets/css/studio-ui.css'); ?>">
+  <!-- the POS look, split out of studio-ui.css so the staff tills can load it too -->
+  <link rel="stylesheet" href="../assets/css/pos-studio.css?v=<?php echo @filemtime(__DIR__ . '/../assets/css/pos-studio.css'); ?>">
     <?php /* POS modules (Add customer, add-ons, combos) - shared by the owner dashboard and the staff tills */ ?>
     <link rel="stylesheet" href="../assets/css/pos-modules.css?v=<?php echo @filemtime(__DIR__ . '/../assets/css/pos-modules.css'); ?>">
   <!-- Navigation style (Settings › Navigation style): sidebar, bottom dock or round menu — assets/js/nav-style.js -->

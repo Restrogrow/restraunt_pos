@@ -3314,10 +3314,11 @@ select:focus {
   display: grid;
   grid-template-columns: 1fr 400px;
   gap: 20px;
-  /* Everything above the POS on a staff till — topbar, tabs, order-type row — comes to 248px, so
-     taking off 200 left the cart hanging ~50px below the window with the Pay row at its foot.
-     The owner skin locks its own container separately (studio-ui.css). */
-  height: calc(100vh - 250px);
+  /* How much room the POS actually has is measured in script.js and set as --pos-fit, because it
+     differs per dashboard: the owner has about 150px above it, a staff till about 248px. Taking
+     off a fixed 200 used to leave the cart hanging below the window with the Pay row at its foot.
+     The fallback only has to be close enough for the moment before the script runs. */
+  height: var(--pos-fit, calc(100vh - 250px));
 }
 
 .pos-menu-section {

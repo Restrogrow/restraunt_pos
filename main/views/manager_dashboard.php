@@ -105,6 +105,10 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <link rel="stylesheet" href="../assets/css/staff-ui.css?v=<?php echo $v('css/staff-ui.css'); ?>">
     <?php /* POS modules (Add customer, add-ons, combos) - shared by the owner dashboard and the staff tills */ ?>
     <link rel="stylesheet" href="../assets/css/pos-modules.css?v=<?php echo $v('css/pos-modules.css'); ?>">
+    <?php /* The POS studio look, the same sheet the owner dashboard loads. Split out of
+       studio-ui.css, which cannot come here: it redefines :root and .st-card and would
+       restyle this whole page. pos-studio.js is what puts .ps on #posPage. */ ?>
+    <link rel="stylesheet" href="../assets/css/pos-studio.css?v=<?php echo $v('css/pos-studio.css'); ?>">
 
     <script>
         window.globalCurrencySymbol = <?php echo json_encode($currency_symbol, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
@@ -151,6 +155,8 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <?php /* rg-modal.js first — see the note in waiter_dashboard.php */ ?>
     <script src="../assets/js/rg-modal.js?v=<?php echo $v('js/rg-modal.js'); ?>" defer></script>
     <script src="../assets/js/pos-offline.js?v=<?php echo $v('js/pos-offline.js'); ?>" defer></script>
+    <?php /* The POS look — see the note in waiter_dashboard.php. */ ?>
+    <script src="../assets/js/pos-studio.js?v=<?php echo $v('js/pos-studio.js'); ?>" defer></script>
     <script src="../assets/js/pos-addons.js?v=<?php echo $v('js/pos-addons.js'); ?>" defer></script>
     <script src="../assets/js/pos-combos.js?v=<?php echo $v('js/pos-combos.js'); ?>" defer></script>
     <script src="../assets/js/pos-customer.js?v=<?php echo $v('js/pos-customer.js'); ?>" defer></script>
