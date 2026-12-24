@@ -9642,10 +9642,10 @@ document.addEventListener("DOMContentLoaded", () => {
         .restaurant-details { font-size:10px; color:#6b7280; line-height:1.4; margin-top:4px; font-family:'Segoe UI',Tahoma,sans-serif; }
         .bill-tag { font-size:12px; font-weight:700; color:#059669; margin-top:6px; }
         .info-box { background:#f9fafb; padding:10px; margin-bottom:12px; border-left:4px solid #059669; font-size:12px; }
-        .info-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; }
-        .info-item { display:flex; justify-content:space-between; }
-        .info-label { color:#6b7280; font-weight:600; }
-        .info-value { color:#111827; font-weight:700; text-align:right; }
+        .info-grid { display:grid; grid-template-columns:1fr; gap:3px 12px; }
+        .info-item { display:flex; justify-content:space-between; gap:12px; min-width:0; }
+        .info-label { color:#6b7280; font-weight:600; white-space:nowrap; }
+        .info-value { color:#111827; font-weight:700; text-align:right; min-width:0; overflow-wrap:anywhere; }
         table { width:100%; border-collapse:collapse; margin:10px 0; }
         th { font-size:11px; text-transform:uppercase; text-align:left; border-bottom:2px solid #111827; padding-bottom:4px; }
         .totals { margin-top:10px; font-size:13px; }
@@ -11990,10 +11990,10 @@ window.printKOT = async function(kotId, onClose, opts) {
         .kot-banner .kot-number { font-size:22px; font-weight:700; color:#111827; }
         .kot-banner .kot-ser { font-size:10px; font-weight:600; color:${accent}; margin-bottom:2px; }
         .info-box { background:#f9fafb; padding:10px; margin-bottom:12px; border-left:4px solid ${accent}; font-size:12px; }
-        .info-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; }
-        .info-item { display:flex; justify-content:space-between; }
-        .info-label { color:#6b7280; font-weight:600; }
-        .info-value { color:#111827; font-weight:700; text-align:right; }
+        .info-grid { display:grid; grid-template-columns:1fr; gap:3px 12px; }
+        .info-item { display:flex; justify-content:space-between; gap:12px; min-width:0; }
+        .info-label { color:#6b7280; font-weight:600; white-space:nowrap; }
+        .info-value { color:#111827; font-weight:700; text-align:right; min-width:0; overflow-wrap:anywhere; }
         .items-section { margin:12px 0; }
         .items-header { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; padding:6px 0; border-bottom:2px solid #111827; margin-bottom:4px; display:flex; justify-content:space-between; }
         table { width:100%; border-collapse:collapse; }
