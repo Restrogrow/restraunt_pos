@@ -40,7 +40,12 @@
     var items = Array.isArray(k.items) ? k.items : [];
     var qty = items.reduce(function (a, it) { return a + (+it.quantity || 0); }, 0);
     var who = k.customer_name && k.customer_name !== 'Table Customer' && k.customer_name !== 'Takeaway' ? k.customer_name : '';
-    var main = st === 'Pending' ? '<button type="button" class="kt-main" onclick="updateKOTStatus(' + id + ', \'Preparing\')">' + ic(bar ? 'local_bar' : 'skillet') + (bar ? 'Start making' : 'Start cooking') + '</button>'
+    // One-step kitchens (Settings > Ordering > Kitchen ticket steps) never pass a ticket through
+    // "cooking" then "ready" — it goes in and it comes out — so every live ticket gets the one
+    // button that finishes it, and the chips for those two states are not drawn at all.
+    var main = simpleFlow() && st !== 'Completed' && st !== 'Cancelled'
+      ? '<button type="button" class="kt-main done" onclick="completeKOT(' + id + ')">' + ic('done_all') + 'Complete order</button>'
+      : st === 'Pending' ? '<button type="button" class="kt-main" onclick="updateKOTStatus(' + id + ', \'Preparing\')">' + ic(bar ? 'local_bar' : 'skillet') + (bar ? 'Start making' : 'Start cooking') + '</button>'
       : st === 'Preparing' ? '<button type="button" class="kt-main go" onclick="updateKOTStatus(' + id + ', \'Ready\')">' + ic('check_circle') + 'Mark as ready</button>'
       : st === 'Ready' ? '<button type="button" class="kt-main done" onclick="completeKOT(' + id + ')">' + ic('done_all') + 'Complete order</button>'
       : '<span class="kt-main flat">' + ic(S[2]) + esc(S[0]) + '</span>';
@@ -64,6 +69,8 @@
 
   // KOT or BOT: the sidebar's KOT and BOT links (views/dashboard.php, data-kt-station) each open
   // only their own tickets; nothing set yet = the kitchen's
+  // Settings > Ordering > Kitchen ticket steps. script.js sets it from get_kot.php on every load.
+  function simpleFlow() { return window.rgKotFlow === 'simple'; }
   function station() { return state.station === 'bar' ? 'bar' : 'kitchen'; }
   // Which board this device is on. kot-autoprint.js needs it: rgKotRender below is handed every
   // ticket and only filters to draw, so without this a bar counter with automatic printing on
@@ -81,7 +88,12 @@
     var pool = stationKots();
     var c = function (v) { return pool.filter(function (k) { return !v || statusOf(k) === v; }).length; };
     var making = station() === 'bar' ? ['At the bar', 'local_bar'] : ['In kitchen', 'skillet'];
-    bar.innerHTML = [['', 'All tickets', 'receipt_long'], ['Pending', 'New', 'fiber_new'], ['Preparing', making[0], making[1]], ['Ready', 'Ready', 'check_circle']].map(function (x) {
+    var stages = simpleFlow()
+      ? [['', 'All tickets', 'receipt_long'], ['Pending', 'To do', 'fiber_new'], ['Completed', 'Done', 'task_alt']]
+      : [['', 'All tickets', 'receipt_long'], ['Pending', 'New', 'fiber_new'], ['Preparing', making[0], making[1]], ['Ready', 'Ready', 'check_circle']];
+    // a stage that is no longer offered must not stay selected, or the board looks empty for ever
+    if (!stages.some(function (x) { return x[0] === state.stage; })) state.stage = '';
+    bar.innerHTML = stages.map(function (x) {
       return '<button type="button" class="kt-stage' + (state.stage === x[0] ? ' on' : '') + (x[0] ? ' s-' + x[0].toLowerCase() : '') + '" data-kt-stage="' + x[0] + '">' + ic(x[2]) + x[1] + '<em>' + c(x[0]) + '</em></button>';
     }).join('');
   }
@@ -137,3 +149,53 @@
     });
   }, 30000);
 })();
+
+/* ── Kitchen ticket steps (Settings › Ordering) ───────────────────────────────────────────────
+   Three states earn their keep in a kitchen with a pass; in a small one they are three presses
+   per ticket that nobody makes, and then the board means nothing. Saved on the account rather
+   than the device, because the counter and the kitchen screen have to agree on what the button
+   on a ticket does. config/kot_flow.php holds it; get_kot.php hands it to the board. */
+window.paintKotFlowHint = function () {
+  var sel = document.getElementById('kotFlowSelect');
+  var hint = document.getElementById('kotFlowHint');
+  if (!sel || !hint) return;
+  hint.textContent = sel.value === 'simple'
+    ? 'A ticket shows one button: Complete order. The "cooking" and "ready" chips are not shown at all.'
+    : 'A ticket is taken through Start cooking, then Mark as ready, then Complete order.';
+};
+
+window.saveKotFlow = async function (value) {
+  // app_settings.php reads $_POST, so form-encoded and not JSON
+  var res = await fetch('../api/app_settings.php', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'kot_flow=' + encodeURIComponent(value)
+  });
+  var data = await res.json();
+  if (!data || !data.success) throw new Error((data && data.message) || 'Could not save');
+  window.rgKotFlow = value;                       // the board redraws to this at once
+  if (window.rgKotRender && window.allKOTs) window.rgKotRender(window.allKOTs);
+  return true;
+};
+
+document.addEventListener('DOMContentLoaded', function () {
+  var sel = document.getElementById('kotFlowSelect');
+  if (!sel) return;
+  // what the account is set to, straight from the tickets call the board already makes
+  fetch('../api/get_kot.php', { credentials: 'same-origin', cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.success) { sel.value = d.kot_flow === 'simple' ? 'simple' : 'full'; window.rgKotFlow = sel.value; }
+      window.paintKotFlowHint();
+      if (window.stSyncMirrors) window.stSyncMirrors();
+    })
+    .catch(function () { window.paintKotFlowHint(); });
+
+  sel.addEventListener('change', function () {
+    var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+    window.paintKotFlowHint();
+    window.saveKotFlow(sel.value)
+      .then(function () { showMsg(sel.value === 'simple' ? 'Kitchen tickets now take one step.' : 'Kitchen tickets now take three steps.', 'success'); })
+      .catch(function (e) { showMsg(e.message || 'Could not save', 'error'); });
+  });
+});

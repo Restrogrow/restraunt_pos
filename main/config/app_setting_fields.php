@@ -21,12 +21,16 @@ const APP_SETTING_FIELDS = [
     'call_waiter_enabled' => 'bool',
     'customer_otp_enabled' => 'bool',
     'guest_checkout_enabled' => 'bool',
+    'kot_flow' => 'kotflow',
 ];
 
 function appSettingValue(string $field, string $type, $raw) {
     if (is_array($raw)) throw new InvalidArgumentException('Invalid value for ' . str_replace('_', ' ', $field));
     $v = is_string($raw) ? trim($raw) : $raw;
     switch ($type) {
+        case 'kotflow':
+            // how many steps a kitchen ticket takes (config/kot_flow.php); nothing else is a flow
+            return $v === 'simple' ? 'simple' : 'full';
         case 'bool':
             return in_array((string)$v, ['1', 'true', 'on'], true) ? 1 : 0;
         case 'money':

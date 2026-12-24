@@ -60,6 +60,8 @@
     if (msg) msg.textContent = 'You have unsaved changes';
   }
   window.stMarkDirty = markDirty;
+  // a card that fills itself in after load (Kitchen ticket steps) needs the choice buttons relit
+  window.stSyncMirrors = syncMirrors;
   function anyDirty() { for (var k in dirty) if (dirty[k]) return true; return false; }
 
   // run one of the existing form handlers and wait until it has finished

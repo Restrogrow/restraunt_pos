@@ -734,13 +734,15 @@ function handleCompleteKOT() {
             return;
         }
         
-        // No linked order yet — create one now (fallback case; the order
-        // should normally already exist from when status was set to "Ready"
-        // via handleUpdateKOTStatus()). Only valid when the KOT is actually
-        // Ready: completing a KOT that's still Pending/Preparing used to
-        // silently mark the ticket Completed with no order ever created —
-        // reject instead, so the caller finds out rather than losing the order.
-        if ($kot['kot_status'] === 'Ready') {
+        // No linked order yet — create one now. This normally happens when the ticket was marked
+        // Ready (handleUpdateKOTStatus), but a kitchen set to the one-step flow (config/kot_flow.php)
+        // goes straight from New to Complete and never passes through Ready at all.
+        //
+        // This used to reject anything but Ready, because completing a Pending ticket once marked
+        // it Completed with no order ever created — the order was simply lost. Creating the order
+        // here fixes that properly, so the only statuses left to refuse are the ones with nothing
+        // to complete.
+        if ($kot['kot_status'] !== 'Completed' && $kot['kot_status'] !== 'Cancelled') {
                 $order_number = generateOrderNumber($conn, $restaurant_id);
                 
                 // Extract payment method from KOT notes if available
@@ -847,7 +849,7 @@ function handleCompleteKOT() {
         } else {
             $conn->rollBack();
             http_response_code(400);
-            echo json_encode(['success' => false, 'message' => "Cannot complete KOT — it is {$kot['kot_status']}, not Ready"], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => "This ticket is already {$kot['kot_status']}"], JSON_UNESCAPED_UNICODE);
             return;
         }
 

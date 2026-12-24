@@ -31,11 +31,13 @@ if ((!isset($_SESSION['user_id']) && !$isBranchAdmin) || !isset($_SESSION['resta
 }
 
 require_once __DIR__ . '/../config/app_setting_fields.php';   // APP_SETTING_FIELDS, appSettingValue()
+require_once __DIR__ . '/../config/kot_flow.php';              // users.kot_flow is added on first use
 
 try {
     require_once __DIR__ . '/../db_connection.php';
     $conn = function_exists('getConnection') ? getConnection() : ($GLOBALS['pdo'] ?? null);
     if (!$conn) throw new Exception('Database connection not available');
+    kotFlowEnsure($conn);
 
     if ($isBranchAdmin) {
         $linked = array_column($_SESSION['linked_restaurants'] ?? [], 'restaurant_id');

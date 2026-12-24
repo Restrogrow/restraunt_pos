@@ -164,7 +164,9 @@ try {
     
     // has_bar: the screens show Kitchen / Bar tabs only for a restaurant that sends drinks to a bar
     // a kitchen-only chef gets no tabs (has_bar false): the bar has its own screen
-    $response = ['success' => true, 'kots' => $kots, 'has_bar' => !$chefKitchenOnly && $hasStation && (stationHasBar($conn, (string)$restaurant_id) || in_array('bar', array_column($kots, 'station'), true))];
+    require_once __DIR__ . '/../config/kot_flow.php';
+    // how many steps this kitchen takes a ticket through (assets/js/kot-studio.js draws to it)
+    $response = ['success' => true, 'kots' => $kots, 'kot_flow' => kotFlow($conn, (string)$restaurant_id), 'has_bar' => !$chefKitchenOnly && $hasStation && (stationHasBar($conn, (string)$restaurant_id) || in_array('bar', array_column($kots, 'station'), true))];
     if ($kotIdFilter && !empty($kots)) {
         $response['kot'] = $kots[0];
     }

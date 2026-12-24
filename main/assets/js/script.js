@@ -10671,6 +10671,7 @@ window.logout = logout;
         }
         prevKotOrderCount = pendingKotCount;
         window.rgKotHasBar = !!data.has_bar;   // Kitchen / Bar tabs (kot-studio.js)
+        window.rgKotFlow = data.kot_flow === 'simple' ? 'simple' : 'full';   // how many steps a ticket takes
         displayKOTOrders(data.kots);
       } else {
         const kotList = document.getElementById('kotList');
@@ -11754,6 +11755,12 @@ async function completeKOT(kotId) {
     if (data.success) {
       showNotification(data.order_number ? `KOT completed! Order #${data.order_number} created.` : 'KOT completed. The order is in Orders.', 'success');
       loadKOTOrders(); // Reload KOT orders immediately
+      // The order it just made, opened then and there. Telling someone it "is in Orders" and
+      // leaving them to go and find it is how an unpaid order gets forgotten — this is the one
+      // moment the person is looking at it, so this is where it should be payable and printable.
+      if (data.order_id && window.showFullOrderDetails) {
+        setTimeout(function () { window.showFullOrderDetails(data.order_id); }, 250);
+      }
       if (typeof window.renderTableMap === 'function' && document.getElementById('tableMapContainer')) {
         setTimeout(renderTableMap, 500);
       }

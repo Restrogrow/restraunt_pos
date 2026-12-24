@@ -5579,6 +5579,23 @@ function toggleGatewayProvider() {
           <!-- ── Ordering ── -->
           <section class="st-pane" data-st-pane="ordering">
             <header class="st-pane-h"><span class="material-symbols-rounded">shopping_bag</span><div><h2>Ordering</h2><p>What customers can do on your website.</p></div></header>
+
+            <!-- How many steps a kitchen ticket takes (config/kot_flow.php). Saved on the account,
+                 not the device: every screen has to agree on what the buttons mean. -->
+            <div class="st-card" id="kotFlowCard">
+              <div class="st-card-h"><b>Kitchen ticket steps</b><small>What the kitchen presses on a ticket before it is done.</small></div>
+              <div class="st-field">
+                <select id="kotFlowSelect" class="st-sr-select" aria-label="Kitchen ticket steps">
+                  <option value="full">Three steps</option>
+                  <option value="simple">One step</option>
+                </select>
+                <div class="st-choice" data-st-mirror="kotFlowSelect">
+                  <button type="button" data-v="full"><b>Three steps</b><small>Start cooking, then Mark as ready, then Complete order. Shows what is cooking and what is waiting to go out.</small></button>
+                  <button type="button" data-v="simple"><b>One step</b><small>Just Complete order. For a kitchen that does not track a ticket in between.</small></button>
+                </div>
+                <p class="st-help" id="kotFlowHint"></p>
+              </div>
+            </div>
             <div class="st-card" data-st-form="restaurant">
               <div class="st-card-h"><b>Order types</b><small>Switched-off types are hidden on your website. Keep at least one on so customers can order.</small></div>
               <div class="st-types">
