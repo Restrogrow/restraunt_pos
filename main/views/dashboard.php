@@ -6889,7 +6889,7 @@ function toggleGatewayProvider() {
               </div>
             </div>
 
-            <div class="pos-cart-actions pos-cart-actions-3">
+            <div class="pos-cart-actions pos-cart-actions-4">
               <button class="btn btn-primary" id="processPaymentBtn">
                 <span class="material-symbols-rounded">payment</span>
                 Pay
@@ -6901,6 +6901,10 @@ function toggleGatewayProvider() {
               <button class="btn btn-kot" id="sendKotBtn">
                 <span class="material-symbols-rounded">soup_kitchen</span>
                 KOT
+              </button>
+              <button class="btn btn-bill" id="printBillBtn">
+                <span class="material-symbols-rounded">receipt_long</span>
+                Bill
               </button>
             </div>
           </div>
@@ -6933,7 +6937,7 @@ function toggleGatewayProvider() {
       </div>
       
       <!-- Mobile Sticky Bottom Buttons -->
-      <div id="mobilePosBottomActions" class="mobile-pos-bottom-actions mobile-pos-bottom-actions-3" style="display: none;">
+      <div id="mobilePosBottomActions" class="mobile-pos-bottom-actions mobile-pos-bottom-actions-4" style="display: none;">
         <button class="mobile-pos-btn mobile-pos-btn-bill" id="mobileProcessPaymentBtn">
           <span class="material-symbols-rounded">payment</span>
           <span>Pay</span>
@@ -6945,6 +6949,10 @@ function toggleGatewayProvider() {
         <button class="mobile-pos-btn mobile-pos-btn-kot" id="mobileSendKotBtn">
           <span class="material-symbols-rounded">soup_kitchen</span>
           <span>KOT</span>
+        </button>
+        <button class="mobile-pos-btn mobile-pos-btn-billprint" id="mobilePrintBillBtn">
+          <span class="material-symbols-rounded">receipt_long</span>
+          <span>Bill</span>
         </button>
       </div>
     </div>

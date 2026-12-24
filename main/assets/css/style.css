@@ -3641,6 +3641,41 @@ select:focus {
   background: #d97706;
 }
 
+/* "Bill": print what the guest has had and leave it unpaid. Outlined, not filled — Pay is the
+   button that takes the money, and two solid buttons side by side invite the wrong one. */
+.btn-bill {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: #fff;
+  color: #0f766e;
+  border: 2px solid #0f766e;
+}
+
+.btn-bill:hover {
+  background: #f0fdfa;
+}
+
+/* Four buttons now. A grid rather than the flex row the three used: flex leaves them to the width
+   of their own words, so Pay, Hold and KOT keep one line and Bill drops under them looking like an
+   afterthought. Two by two, equal, until the till is wide enough for all four. */
+.pos-cart-actions.pos-cart-actions-4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pos-cart-actions.pos-cart-actions-4 .btn {
+  flex: none;
+  min-width: 0;
+}
+
+@media (min-width: 1500px) {
+  .pos-cart-actions.pos-cart-actions-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 @media (max-width: 1024px) {
   .pos-container {
     grid-template-columns: 1fr;
@@ -3892,6 +3927,36 @@ select:focus {
 
   .mobile-pos-bottom-actions-3 .mobile-pos-btn span:last-child {
     font-size: 0.85rem;
+  }
+
+  .mobile-pos-btn-billprint {
+    background: white;
+    color: #0f766e;
+    border: 2px solid #0f766e;
+  }
+
+  .mobile-pos-btn-billprint:active {
+    background: #f0fdfa;
+    transform: scale(0.98);
+  }
+
+  /* four across a phone: tighter gaps and smaller labels, and the icon alone under 380px */
+  .mobile-pos-bottom-actions-4 {
+    gap: 0.5rem;
+  }
+
+  .mobile-pos-bottom-actions-4 .mobile-pos-btn {
+    padding: 0.875rem 0.5rem;
+    gap: 0.3rem;
+  }
+
+  .mobile-pos-bottom-actions-4 .mobile-pos-btn span:last-child {
+    font-size: 0.78rem;
+  }
+
+  @media (max-width: 380px) {
+    .mobile-pos-bottom-actions-4 .mobile-pos-btn span:last-child { display: none; }
+    .mobile-pos-bottom-actions-4 .mobile-pos-btn { padding: 0.875rem 0.25rem; }
   }
   
   /* Add padding to pos container for bottom buttons and bill summary */

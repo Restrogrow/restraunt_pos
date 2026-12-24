@@ -10028,6 +10028,72 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  // "Bill": the guest wants to see what they have had and will settle afterwards — cash, card,
+  // UPI, whatever. It saves the cart as an open unpaid bill, exactly as KOT does, and prints it.
+  // The one difference is that no kitchen ticket goes out: kitchenItems is empty, so
+  // pos_operations.php makes the order and skips the KOT. Pay settles it later, and KOT still
+  // sends whatever the kitchen has not been given yet.
+  async function printPosBill() {
+    const cart = typeof posCart !== 'undefined' ? posCart : (window.posCart || []);
+    const updateCartFn = typeof updatePOSCart !== 'undefined' ? updatePOSCart : (window.updateWaiterPOSCart || window.updatePOSCart || (() => {}));
+    const showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+    if (cart.length === 0) { showMsg("Cart is empty", "error"); return; }
+
+    const subtotal = cart.reduce((sum, item) => sum + window.posLineTotal(item), 0);
+    const { tax, total } = window.rgBillMath(subtotal);
+    const selectPosTable = document.getElementById("selectPosTable");
+    const selectedTable = selectPosTable ? selectPosTable.value : '';
+    const pcust = window.rgPosCustomer ? window.rgPosCustomer.get() : null;
+
+    const formData = new URLSearchParams();
+    formData.append('action', 'create_kot');
+    formData.append('tableId', selectedTable || '');
+    formData.append('orderType', selectedTable ? 'Dine-in' : 'Takeaway');
+    formData.append('customerName', pcust ? pcust.name : (selectedTable ? 'Table Customer' : 'Takeaway'));
+    if (pcust) { formData.append('customerId', pcust.id); formData.append('customerPhone', pcust.phone); }
+    formData.append('paymentMethod', 'Due');
+    const payload = window.posCartPayload(cart);
+    formData.append('cartItems', JSON.stringify(payload.items));
+    formData.append('globalAddons', JSON.stringify(payload.globalAddons));
+    formData.append('kitchenItems', '[]');   // nothing for the kitchen: this is the bill, not a ticket
+    if (payload.combos.length) formData.append('combos', JSON.stringify(payload.combos));
+    if (window.posOpenBill) formData.append('openOrderId', window.posOpenBill.id);
+    formData.append('subtotal', subtotal.toFixed(2));
+    formData.append('tax', tax.toFixed(2));
+    formData.append('total', total.toFixed(2));
+
+    const btns = [document.getElementById('printBillBtn'), document.getElementById('mobilePrintBillBtn')].filter(Boolean);
+    btns.forEach(b => b.disabled = true);
+    try {
+      const tableLabel = selectedTable && selectPosTable.selectedIndex >= 0 ? selectPosTable.options[selectPosTable.selectedIndex].text : 'Takeaway';
+      const result = await window.rgPosSend('bill', formData, { total, tableLabel, cart: cart.slice() });
+      if (!result.success) { showMsg(result.message || "Could not make the bill.", "error"); if (/already paid or cancelled/.test(result.message || '')) { window.posResetBill(); updateCartFn(); } return; }
+      window.posOpenBill = { id: result.order_id, number: result.order_number };
+      // posSent is deliberately left alone: the kitchen still has not been given these dishes, so
+      // KOT afterwards sends them.
+      updateCartFn();
+      if (result.offline) {
+        showMsg(`Offline: bill ${result.order_number} is saved on this device and prints once the internet is back.`, "info");
+        return;
+      }
+      showMsg(`Bill ${result.order_number} is open and unpaid. Press Pay when the guest settles.`, "success");
+      if (typeof window.printOrder === 'function') window.printOrder(result.order_id);
+      const ordersPage = document.getElementById('ordersPage');
+      if (ordersPage && ordersPage.classList.contains('active') && typeof loadOrders !== 'undefined') loadOrders();
+    } catch (e) {
+      console.error('Bill error:', e);
+      showMsg("Network error. Please check your connection and try again.", "error");
+    } finally {
+      btns.forEach(b => b.disabled = false);
+    }
+  }
+  window.posPrintBill = printPosBill;
+
+  ['printBillBtn', 'mobilePrintBillBtn'].forEach(function (id) {
+    const b = document.getElementById(id);
+    if (b) b.addEventListener('click', printPosBill);
+  });
+
   // Make sendToKitchen globally available
   window.sendToKitchen = sendToKitchen;
 
@@ -12433,6 +12499,17 @@ window.printOrder = async function(orderId, preset, opts) {
           <span class="label">TOTAL AMOUNT</span>
           <span class="value">${formatCurrency(total)}</span>
         </div>
+        ${paymentStatus === 'Paid' || paymentStatus === 'Refunded' ? `
+        <div class="total-row">
+          <span class="label">${paymentStatus === 'Refunded' ? 'REFUNDED' : 'PAID'}</span>
+          <span class="value">${escapeHtml(paymentMethod)}</span>
+        </div>
+        ` : `
+        <div class="total-row grand" style="border-top:1px dashed #111;">
+          <span class="label">${paymentStatus === 'Partially Paid' ? 'STILL TO PAY' : 'NOT PAID YET'}</span>
+          <span class="value">${formatCurrency(total)}</span>
+        </div>
+        `}
       </div>
 
       ${restaurantInfo.phone ? `

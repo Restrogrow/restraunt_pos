@@ -69,6 +69,10 @@ try {
     require_once __DIR__ . '/../config/prep_stations.php';
     $hasStation = stationReady($conn);
     $stationField = $hasStation ? 'k.station' : "'kitchen' AS station";
+    // The bill this ticket belongs to, so the KOT screen can print it (kot.order_id, added by
+    // ensureKotSchema). Older tickets were saved without it and simply get no bill button.
+    $kotCols = $conn->query("SHOW COLUMNS FROM kot")->fetchAll(PDO::FETCH_COLUMN);
+    $orderIdField = in_array('order_id', $kotCols, true) ? 'k.order_id' : 'NULL AS order_id';
     $stationFilter = is_string($_GET['station'] ?? null) ? stationClean($_GET['station'], true) : null;
     if (isBartenderSession()) $stationFilter = 'bar';   // the bar's own screen
     // a chef sees only the kitchen's tickets once the bar has its own bartender (stationHasBartender)
@@ -112,6 +116,7 @@ try {
                 k.total,
                 k.notes,
                 $stationField,
+                $orderIdField,
                 t.table_number,
                 a.area_name,
                 COUNT(ki.id) as item_count

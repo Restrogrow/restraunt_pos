@@ -64,6 +64,10 @@
           (note ? '<small>' + ic('edit_note') + esc(note) + '</small>' : '') + '</div></div>';
       }).join('') + (orderAddons(k) ? '<div class="kt-item kt-extra"><span class="kt-q">' + ic('add_circle') + '</span><div><b>Add-ons</b><em class="kt-add">' + esc(orderAddons(k)) + '</em></div></div>' : '') + '</div>' +
       '<div class="kt-foot">' + main + '<button type="button" class="kt-rb" title="Print ' + (bar ? 'BOT' : 'KOT') + '" aria-label="Print ' + (bar ? 'BOT' : 'KOT') + '" onclick="printKOT(' + id + ')">' + ic('print') + '</button>' +
+      // The guest's bill for this ticket, for a table that asks to see what it has had before it
+      // pays. Only where the ticket knows its order: tickets made before kot.order_id existed get
+      // no button rather than one that opens nothing.
+      (+k.order_id ? '<button type="button" class="kt-rb" title="Print bill" aria-label="Print bill" onclick="printOrder(' + (+k.order_id) + ')">' + ic('receipt_long') + '</button>' : '') +
       (st !== 'Completed' && st !== 'Cancelled' ? '<button type="button" class="kt-rb red" title="Cancel ' + (bar ? 'BOT' : 'KOT') + '" aria-label="Cancel ' + (bar ? 'BOT' : 'KOT') + '" onclick="cancelKOT(' + id + ')">' + ic('block') + '</button>' : '') + '</div></div>';
   }
 
