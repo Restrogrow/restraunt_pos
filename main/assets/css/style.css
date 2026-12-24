@@ -3504,7 +3504,7 @@ select:focus {
 .pos-cart-items {
   flex: 1;
   /* never let the surrounding rows squeeze the item list away entirely — see studio-ui.css */
-  min-height: 120px;
+  min-height: 180px;
   overflow-y: auto;
   margin-bottom: 20px;
 }
@@ -3534,8 +3534,8 @@ select:focus {
 .cart-item {
   background: #f8f9fa;
   border-radius: 8px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
+  padding: 6px 9px;
+  margin-bottom: 4px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -3548,13 +3548,13 @@ select:focus {
 .cart-item-name {
   font-weight: 600;
   color: #151A2D;
-  font-size: 0.84rem;
-  margin-bottom: 2px;
+  font-size: 0.78rem;
+  margin-bottom: 1px;
 }
 
 .cart-item-price {
   color: #666;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
 }
 
 .cart-item-controls {
@@ -3599,25 +3599,26 @@ select:focus {
 
 .pos-cart-summary {
   border-top: 2px solid #e0e0e0;
-  padding-top: 15px;
-  margin-bottom: 20px;
+  padding-top: 8px;
+  margin-bottom: 4px;
   flex-shrink: 0;
 }
 
 .cart-summary-row {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: #666;
-  font-size: 0.84rem;
+  font-size: 0.78rem;
 }
 
 .cart-summary-row.total {
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 700;
   color: #151A2D;
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 5px;
+  margin-bottom: 0;
+  padding-top: 6px;
   border-top: 2px solid #e0e0e0;
 }
 
@@ -8338,3 +8339,7 @@ body, html {
    while the item list scrolls between them. The offset is the measured height of that row, set as
    --pos-actions-h in script.js, because it changes with the skin and how the buttons wrap. */
 .pos-cart-summary { position: sticky; bottom: var(--pos-actions-h, 76px); z-index: 2; background: #fff; }
+
+
+/* the button row sat 8px clear of the totals as well; 4 is enough of a separation */
+.pos-cart-actions { padding-top: 4px; }

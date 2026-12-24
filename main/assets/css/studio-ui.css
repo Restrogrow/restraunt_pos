@@ -1860,16 +1860,16 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
 .ps .pos-table-select { margin-bottom: 12px; }
 .ps .pos-table-select label { margin-bottom: 6px; color: var(--sx-muted); font-size: .78rem; font-weight: 800; }
 .ps .pos-table-select select { width: 100%; height: 42px; padding: 0 12px; border: 1.5px solid var(--sx-line); border-radius: 12px; font: inherit; font-size: .92rem; background: #fff; }
-.ps .cart-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px dashed #eef0f3; }
-.ps .cart-item-name { color: var(--sx-ink); font-size: .82rem; font-weight: 700; } .ps .cart-item-price { color: var(--sx-faint); font-size: .7rem; }
+.ps .cart-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #eef0f3; }
+.ps .cart-item-name { color: var(--sx-ink); font-size: .76rem; font-weight: 700; } .ps .cart-item-price { color: var(--sx-faint); font-size: .66rem; }
 .ps .cart-item-controls { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: #f3f4f6; }
 .ps .cart-qty-btn { width: 32px; height: 32px; border: 0; border-radius: 9px; background: #fff; color: var(--sx-ink); font-size: 1.1rem; font-weight: 800; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .ps .cart-qty-btn:active { transform: scale(.94); }
 .ps .cart-qty-value { min-width: 26px; text-align: center; font-weight: 800; }
 .ps .cart-item-total { min-width: 64px; color: var(--sx-ink); font-weight: 800; text-align: right; }
 .ps .empty-cart .material-symbols-rounded { font-size: 3rem; }
-.ps .pos-cart-summary { padding: 12px 14px; border-radius: 14px; background: #f9fafb; }
-.ps .cart-summary-row.total { font-size: 1.02rem; font-weight: 800; color: var(--sx-ink); }
+.ps .pos-cart-summary { padding: 8px 12px; border-radius: 14px; background: #f9fafb; margin-bottom: 4px; }
+.ps .cart-summary-row.total { font-size: .92rem; font-weight: 800; color: var(--sx-ink); }
 .ps .pos-cart-summary { position: sticky; bottom: var(--pos-actions-h, 76px); z-index: 2; }
 /* Pay, Hold and KOT share the bill column's width, whatever it is. They used to be flex items with
    .btn's 100 px minimum, which needs 316 px — and from 1025 to 1400 px the column gives them 246 px,
@@ -1923,7 +1923,7 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
    the cashier could not see what they had rung up. The list keeps a floor it cannot shrink past,
    and the cart itself scrolls when even that will not fit, so Pay stays reachable. */
 .ps .pos-cart-section { min-height: 0; overflow: hidden auto; }
-.ps .pos-cart-items { flex: 1 1 auto; min-height: 120px; overflow-y: auto; }
+.ps .pos-cart-items { flex: 1 1 auto; min-height: 180px; overflow-y: auto; }
 /* Pay/Hold/KOT ride along the bottom of the cart however tall the rows above come to. The list
    having a floor means the cart can outgrow its box on a laptop, and these would then sit below
    the fold — which is why the list used to be allowed to vanish instead. Now neither has to go. */
