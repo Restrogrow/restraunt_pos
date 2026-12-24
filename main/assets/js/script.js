@@ -10196,6 +10196,19 @@ document.addEventListener("DOMContentLoaded", () => {
         if (window.rgPosOffline) window.rgPosOffline.printLocalKot(result.localKot, result.order_number, tableLabel);
       } else showMsg(`Sent${result.kot_number ? ` to the kitchen (KOT #${result.kot_number})` : ''}${result.kot_number && result.bot_number ? ' and' : ''}${result.bot_number ? ` to the bar (BOT #${result.bot_number})` : ''}. Bill ${result.order_number} stays open until it's paid.`, "success");
       if ((result.kot_id || result.bot_id) && window.printSentTickets) window.printSentTickets(result);
+      // Settings > Ordering: a waiter walking the floor wants the screen free for the next table
+      // the moment the ticket goes, while a cashier's till wants the bill still in front of them
+      // to add to and settle. Clearing loses nothing - the bill is open and unpaid in Open bills,
+      // where it can be added to, printed and paid. Done after the ticket prints: that reads the
+      // result, not the cart. (config/pos_cart_rules.php)
+      if (window.rgPosAfterKot === 'clear') {
+        if (window.rgPosCustomer) window.rgPosCustomer.reset();
+        if (window.rgPosDiscount) window.rgPosDiscount.reset();
+        window.posResetBill();
+        if (typeof posCart !== 'undefined') posCart = []; else if (window.posCart) window.posCart = [];
+        updateCartFn();
+        if (typeof refreshHeldCount === 'function') refreshHeldCount();   // the Open badge counts it now
+      }
       const ordersPage = document.getElementById('ordersPage');
       if (ordersPage && ordersPage.classList.contains('active') && typeof loadOrders !== 'undefined') loadOrders();
     } catch (e) {

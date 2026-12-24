@@ -203,3 +203,47 @@ document.addEventListener('DOMContentLoaded', function () {
       .catch(function (e) { showMsg(e.message || 'Could not save', 'error'); });
   });
 });
+
+/* ── After a ticket goes to the kitchen (Settings › Ordering) ─────────────────────────────────
+   A counter till wants the bill still in front of it to add to and settle; a waiter walking the
+   floor wants the screen free for the next table. Neither is right everywhere, so it is a
+   setting. Kept on the account, not the device, so the counter and the floor agree.
+   config/pos_cart_rules.php holds it; the dashboards emit it as window.rgPosAfterKot. */
+window.paintPosAfterKotHint = function () {
+  var sel = document.getElementById('posAfterKotSelect');
+  var hint = document.getElementById('posAfterKotHint');
+  if (!sel || !hint) return;
+  hint.textContent = sel.value === 'clear'
+    ? 'The cart empties as soon as the ticket goes. The bill stays open and unpaid in Open bills, where it can be added to, printed and settled.'
+    : 'The dishes stay in the cart marked "In kitchen". Pay, Bill and a second KOT all work off the same cart.';
+};
+
+window.savePosAfterKot = async function (value) {
+  // app_settings.php reads $_POST, so form-encoded and not JSON
+  var res = await fetch('../api/app_settings.php', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'pos_after_kot=' + encodeURIComponent(value)
+  });
+  var data = await res.json();
+  if (!data || !data.success) throw new Error((data && data.message) || 'Could not save');
+  window.rgPosAfterKot = value;                   // the till behaves this way from the next KOT on
+  return true;
+};
+
+document.addEventListener('DOMContentLoaded', function () {
+  var sel = document.getElementById('posAfterKotSelect');
+  if (!sel) return;
+  // the page already emitted what the account is set to, so there is nothing to fetch
+  sel.value = window.rgPosAfterKot === 'clear' ? 'clear' : 'keep';
+  window.paintPosAfterKotHint();
+  if (window.stSyncMirrors) window.stSyncMirrors();
+
+  sel.addEventListener('change', function () {
+    var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+    window.paintPosAfterKotHint();
+    window.savePosAfterKot(sel.value)
+      .then(function () { showMsg(sel.value === 'clear' ? 'The cart will clear once a ticket goes to the kitchen.' : 'The cart will stay on screen after a ticket goes.', 'success'); })
+      .catch(function (e) { showMsg(e.message || 'Could not save', 'error'); });
+  });
+});

@@ -490,6 +490,10 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     // How many steps a kitchen ticket takes (Settings > Ordering). Emitted here rather than
     // waiting for get_kot.php, because Orders needs it too and never calls that.
     window.rgKotFlow = <?php echo json_encode(kotFlow(getConnection(), (string)$restaurant_id)); ?>;
+    <?php require_once __DIR__ . '/../config/pos_cart_rules.php'; ?>
+    // What the till does with the cart once the ticket has gone (Settings > Ordering):
+    // 'keep' leaves the dishes on screen, 'clear' frees the screen for the next table.
+    window.rgPosAfterKot = <?php echo json_encode(posAfterKot(getConnection(), (string)$restaurant_id)); ?>;
     window.restaurantCustomDomain = <?php echo json_encode($restaurant_custom_domain, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
     window.restaurantEmbedEnabled = <?php echo json_encode((bool)$restaurant_embed_enabled, JSON_HEX_TAG); ?>;
     // a brand outlet's website address (relative on the platform, https:// on the brand's own domain), else ''
@@ -5600,6 +5604,23 @@ function toggleGatewayProvider() {
                   <button type="button" data-v="simple"><b>One step</b><small>Just Complete order. For a kitchen that does not track a ticket in between.</small></button>
                 </div>
                 <p class="st-help" id="kotFlowHint"></p>
+              </div>
+            </div>
+
+            <!-- What the till does with the cart once the ticket has gone (config/pos_cart_rules.php).
+                 On the account, not the device: the counter and the floor should behave the same. -->
+            <div class="st-card" id="posAfterKotCard">
+              <div class="st-card-h"><b>After a ticket goes to the kitchen</b><small>What happens to the cart on the till once KOT is pressed.</small></div>
+              <div class="st-field">
+                <select id="posAfterKotSelect" class="st-sr-select" aria-label="After a ticket goes to the kitchen">
+                  <option value="keep">Keep the dishes on screen</option>
+                  <option value="clear">Clear the cart</option>
+                </select>
+                <div class="st-choice" data-st-mirror="posAfterKotSelect">
+                  <button type="button" data-v="keep"><b>Keep the dishes on screen</b><small>They stay in the cart marked "In kitchen", so you can add more, print the bill or take payment without leaving the screen. For a counter till.</small></button>
+                  <button type="button" data-v="clear"><b>Clear the cart</b><small>The screen is free for the next table straight away. The bill is not lost - it is waiting in Open bills to be added to, printed and paid. For waiters on the floor.</small></button>
+                </div>
+                <p class="st-help" id="posAfterKotHint"></p>
               </div>
             </div>
             <div class="st-card" data-st-form="restaurant">

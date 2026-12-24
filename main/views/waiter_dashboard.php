@@ -133,6 +133,10 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     // How many steps a kitchen ticket takes (Settings > Ordering). Emitted here rather than
     // waiting for get_kot.php, because Orders needs it too and never calls that.
     window.rgKotFlow = <?php echo json_encode(kotFlow(getConnection(), (string)$restaurant_id)); ?>;
+    <?php require_once __DIR__ . '/../config/pos_cart_rules.php'; ?>
+    // What the till does with the cart once the ticket has gone (Settings > Ordering):
+    // 'keep' leaves the dishes on screen, 'clear' frees the screen for the next table.
+    window.rgPosAfterKot = <?php echo json_encode(posAfterKot(getConnection(), (string)$restaurant_id)); ?>;
         window.serviceChargePercent = <?php echo json_encode($bill_rule['service_percent']); ?>;
         const waiterCurrencySymbol = window.globalCurrencySymbol || '₹';
         window.STAFF = {

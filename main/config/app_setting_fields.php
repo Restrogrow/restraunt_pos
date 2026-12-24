@@ -22,6 +22,7 @@ const APP_SETTING_FIELDS = [
     'customer_otp_enabled' => 'bool',
     'guest_checkout_enabled' => 'bool',
     'kot_flow' => 'kotflow',
+    'pos_after_kot' => 'posafterkot',
 ];
 
 function appSettingValue(string $field, string $type, $raw) {
@@ -31,6 +32,9 @@ function appSettingValue(string $field, string $type, $raw) {
         case 'kotflow':
             // how many steps a kitchen ticket takes (config/kot_flow.php); nothing else is a flow
             return $v === 'simple' ? 'simple' : 'full';
+        case 'posafterkot':
+            // what the till does with the cart once a ticket has gone (config/pos_cart_rules.php)
+            return $v === 'clear' ? 'clear' : 'keep';
         case 'bool':
             return in_array((string)$v, ['1', 'true', 'on'], true) ? 1 : 0;
         case 'money':
