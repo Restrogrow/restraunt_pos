@@ -112,7 +112,12 @@
     var raw;
     try { raw = JSON.parse(localStorage.getItem('printerSettings') || '{}'); } catch (e) { return; }
     if (parseInt(raw[key], 10) === 58) return;            // already 58
-    if (parseInt(raw[key], 10) === 80) return;            // 80 on purpose: leave it
+    // A printer calling itself 58 while the width says 80 is the broken case, not a choice: nobody
+    // running 80mm paper owns a printer named "58Printer". So correct it even when 80 is stored —
+    // but only once per printer. If it is put back to 80 after this, that IS a choice, and the
+    // marker below means this never argues with it again.
+    var done = 'rgWidthFromName:' + key + ':' + name;
+    try { if (localStorage.getItem(done)) return; localStorage.setItem(done, '1'); } catch (e) { return; }
     raw[key] = 58;
     try { localStorage.setItem('printerSettings', JSON.stringify(raw)); } catch (e) { return; }
     pushLog(n === 2 ? 'kot' : 'bill', ['paper width set to 58mm — the printer calls itself', String(name)]);
