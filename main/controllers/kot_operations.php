@@ -468,10 +468,20 @@ function handleCompleteKOT() {
                 qdAfterOrderChange($conn, (string)$restaurant_id, (int)$order_id);   // its Shiprocket Quick rider
             }
 
+            // Is the order finished, or is another station still cooking? An order with a
+            // kitchen ticket and a bar ticket is only done when both are, and the till should
+            // not be dragged to Orders and shown the bill while the bar still has drinks to
+            // make. This ticket is Completed by now, so anything still counted here is another.
+            require_once __DIR__ . '/../config/prep_stations.php';
+            $otherOpen = stationOtherTicketsOpen($conn, (int)$order_id, (int)$kot_id);
+
             echo json_encode([
                 'success' => true,
-                'message' => 'Order served and KOT completed successfully',
-                'order_id' => $order_id
+                'message' => $otherOpen > 0
+                    ? 'Ticket done. The bill stays open: ' . $otherOpen . ' more ' . ($otherOpen === 1 ? 'ticket' : 'tickets') . ' still to come.'
+                    : 'Order served and KOT completed successfully',
+                'order_id' => $order_id,
+                'other_tickets_open' => $otherOpen
             ]);
             return;
         }
