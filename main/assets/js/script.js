@@ -8806,9 +8806,41 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
+  // The variation picker's own markup. It used to live only in the owner's dashboard.php, so on
+  // the waiter and manager tills showPOSVariationModal found no modal and returned - a dish with
+  // sizes or options simply would not go into the cart, and nothing said why. Building it here
+  // means every screen that loads this file has it, including any screen added later.
+  function ensurePOSVariationModal() {
+    let modal = document.getElementById('posVariationModal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.id = 'posVariationModal';
+    modal.className = 'modal';
+    modal.style.display = 'none';
+    modal.innerHTML =
+      '<div class="modal-content" style="max-width:500px;">' +
+        '<div class="modal-header">' +
+          '<h2><span class="material-symbols-rounded" style="vertical-align:middle;margin-right:0.5rem;">tune</span>Select Variation</h2>' +
+          '<span class="close modal-close" onclick="closePOSVariationModal()">&times;</span>' +
+        '</div>' +
+        '<div class="modal-body">' +
+          '<p style="color:#6b7280;margin-bottom:1.5rem;text-align:center;" id="posVariationItemName">Choose a size or option:</p>' +
+          '<div id="posVariationOptions" style="display:flex;flex-direction:column;gap:0.75rem;margin-bottom:1.5rem;"></div>' +
+          '<div class="form-actions" style="justify-content:center;">' +
+            '<button type="button" class="btn btn-cancel" onclick="closePOSVariationModal()">' +
+              '<span class="material-symbols-rounded">close</span>Cancel</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+    // tapping the dark area behind the card closes it, the way the other POS overlays do
+    modal.addEventListener('click', function (e) { if (e.target === modal) window.closePOSVariationModal(); });
+    return modal;
+  }
+
   // Show variation selection modal
   function showPOSVariationModal(itemId, itemName, basePrice, image, variations) {
-    const modal = document.getElementById('posVariationModal');
+    const modal = ensurePOSVariationModal();
     const itemNameEl = document.getElementById('posVariationItemName');
     const optionsEl = document.getElementById('posVariationOptions');
     

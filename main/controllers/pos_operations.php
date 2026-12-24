@@ -744,7 +744,18 @@ function handleCreateKOT($conn, $restaurant_id) {
         foreach ((array)json_decode((string)$_POST['kitchenItems'], true) as $k) {
             $mid = (int)($k['id'] ?? 0); $q = (int)($k['quantity'] ?? 0);
             if ($q <= 0 || empty($byId[$mid])) continue;   // only dishes that are on this bill
+            // Variations of one dish share a menu id, so the id alone does not say which line this
+            // is. Two Chilli Paneer lines - Dry 239 and Gravy 259 - were both priced at whichever
+            // came first, and the ticket's total came out wrong while the bill's was right. The
+            // name the till sends carries the variation, so match on that and fall back to the
+            // first line only when nothing matches.
             $base = $byId[$mid][0];
+            $kName = (string)($k['name'] ?? '');
+            if ($kName !== '') {
+                foreach ($byId[$mid] as $ci) {
+                    if ((string)$ci['name'] === $kName) { $base = $ci; break; }
+                }
+            }
             $kitchenItems[] = ['id' => $mid, 'name' => (string)($k['name'] ?? $base['name']), 'price' => (float)$base['price'], 'quantity' => $q,
                 'addons' => array_values(array_filter((array)($k['addons'] ?? []), function ($a) { return (int)($a['id'] ?? 0) > 0; }))];
         }
