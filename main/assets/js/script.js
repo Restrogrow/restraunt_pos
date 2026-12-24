@@ -8988,10 +8988,11 @@ document.addEventListener("DOMContentLoaded", () => {
       cartItemsContainer.innerHTML = banner + posCart.map(item => {
         const key = item.cartKey || item.id.toString();
         const sentQ = window.posSentQty ? window.posSentQty(key) : 0;
+        const doneQ = window.posDoneQty ? window.posDoneQty(key) : 0;
         return `
         <div class="cart-item">
           <div class="cart-item-info">
-            <div class="cart-item-name">${escapeHtml(item.name)}${item.isAddon ? ' <span class="pa-tag">Add-on</span>' : ''}${item.isCombo ? ' <span class="pa-tag pc-tag">Combo</span>' : ''}${posStation[item.id] === 'bar' ? ' <span class="pa-tag" title="Made at the bar: goes on the BOT">Bar</span>' : ''}${sentQ > 0 ? (posStation[item.id] === 'bar' ? ` <span class="pk-sent" title="Already sent to the bar">${sentQ >= item.quantity ? 'At bar' : sentQ + ' at bar'}</span>` : ` <span class="pk-sent" title="Already sent to the kitchen">${sentQ >= item.quantity ? 'In kitchen' : sentQ + ' in kitchen'}</span>`) : ''}</div>
+            <div class="cart-item-name">${escapeHtml(item.name)}${item.isAddon ? ' <span class="pa-tag">Add-on</span>' : ''}${item.isCombo ? ' <span class="pa-tag pc-tag">Combo</span>' : ''}${posStation[item.id] === 'bar' ? ' <span class="pa-tag" title="Made at the bar: goes on the BOT">Bar</span>' : ''}${doneQ >= item.quantity && doneQ > 0 ? ` <span class="pk-done" title="Already made and sent out - it will not go on the next ticket">Done</span>` : sentQ > 0 ? (posStation[item.id] === 'bar' ? ` <span class="pk-sent" title="Already sent to the bar">${sentQ >= item.quantity ? 'At bar' : sentQ + ' at bar'}</span>` : ` <span class="pk-sent" title="Already sent to the kitchen">${sentQ >= item.quantity ? 'In kitchen' : sentQ + ' in kitchen'}</span>`) : ''}</div>
             <div class="cart-item-price">${formatCurrency(item.price)} each</div>
             ${item.isCombo ? '<div class="pc-what">' + escapeHtml(item.summary || '') + '</div>' : (window.rgPosAddons ? window.rgPosAddons.lineHtml(item, key) : '')}
           </div>
@@ -9311,7 +9312,8 @@ document.addEventListener("DOMContentLoaded", () => {
         return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f3f4f6;">' +
           '<div style="flex:1;min-width:0;">' +
             '<div style="font-weight:600;">' + escapeHtml(o.order_number) + ' · ' + (o.table_number ? 'Table ' + escapeHtml(o.table_number) : 'Takeaway') + '</div>' +
-            '<div style="font-size:0.8rem;color:#6b7280;">' + n + (n === 1 ? ' item · ' : ' items · ') + cur + parseFloat(o.total).toFixed(2) + (time ? ' · ' + time : '') + '</div></div>' +
+            '<div style="font-size:0.8rem;color:#6b7280;">' + n + (n === 1 ? ' item · ' : ' items · ') + cur + parseFloat(o.total).toFixed(2) + (time ? ' · ' + time : '') + '</div>' +
+            openTicketsHtml(o) + '</div>' +
           (kind === 'running'
             ? '<button type="button" class="btn btn-secondary" style="padding:6px 8px;width:40px;min-width:0;flex:0 0 40px;" title="Print bill" onclick="printOpenBill(' + id + ')"><span class="material-symbols-rounded" style="font-size:1.1rem;vertical-align:middle;">receipt_long</span></button>' +
               '<button type="button" class="btn" style="padding:6px 10px;width:auto;flex:0 0 auto;background:#16a34a;color:#fff;border:none;" onclick="payOpenBill(' + id + ')">Pay</button>' +
@@ -9327,6 +9329,58 @@ document.addEventListener("DOMContentLoaded", () => {
   // of the orders cache, and these bills come from their own query, so each one is put there
   // first — otherwise the button reports it cannot read the order. The list closes before the
   // window opens, so the two are never stacked.
+  // The tickets a running bill is still waiting on, each with a tick that finishes it where it
+  // stands. Someone settling a bill wants to know the food is out, and if it is, to say so - not
+  // to leave the till, find the KOT board and match order numbers by eye. A bill with nothing
+  // outstanding says so in one word rather than showing an empty space.
+  function openTicketsHtml(o) {
+    const open = Array.isArray(o.open_tickets) ? o.open_tickets : [];
+    const id = parseInt(o.id, 10);
+    if (!open.length) {
+      return parseInt(o.kot_count, 10) > 0
+        ? '<div style="font-size:0.75rem;color:#16a34a;margin-top:3px;font-weight:600;">Kitchen done</div>'
+        : '';
+    }
+    return '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;">' + open.map(t => {
+      const bar = String(t.station || '') === 'bar';
+      const q = parseInt(t.item_count, 10) || 0;
+      return '<span style="display:inline-flex;align-items:center;gap:4px;background:' + (bar ? '#fdf2f8' : '#fff7ed') +
+        ';border:1px solid ' + (bar ? '#fbcfe8' : '#fed7aa') + ';border-radius:999px;padding:2px 3px 2px 9px;font-size:0.72rem;color:' +
+        (bar ? '#9d174d' : '#9a3412') + ';font-weight:600;">' +
+        (bar ? 'Bar' : 'Kitchen') + ' · ' + q + (q === 1 ? ' item' : ' items') +
+        '<button type="button" title="Mark this ticket done" style="border:none;background:' + (bar ? '#db2777' : '#ea580c') +
+        ';color:#fff;border-radius:999px;width:20px;height:20px;line-height:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;" ' +
+        'onclick="completeOpenBillTicket(' + parseInt(t.id, 10) + ',' + id + ',this)">' +
+        '<span class="material-symbols-rounded" style="font-size:0.95rem;">check</span></button></span>';
+    }).join('') + '</div>';
+  }
+
+  // Finish one ticket from the Open bills list. The same call the KOT board makes, so the kitchen
+  // board, the order's status and anything watching them all move exactly as they would there.
+  window.completeOpenBillTicket = async function (kotId, orderId, btn) {
+    if (btn) { btn.disabled = true; btn.style.opacity = '0.5'; }
+    try {
+      const res = await fetch('../controllers/kot_operations.php', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ action: 'complete_kot', kotId: String(kotId) })
+      });
+      const d = await res.json();
+      if (!d.success) throw new Error(d.message || 'Could not finish that ticket');
+      heldMsg(+d.other_tickets_open > 0
+        ? 'Ticket done. ' + d.other_tickets_open + ' more still to come on this bill.'
+        : 'Ticket done. Everything on this bill is out.', 'success');
+      // redraw the row without its finished ticket. loadOpenAndHeld only fetches - openHeldOrders
+      // is what puts the list on screen, so that is what has to run for the chip to disappear.
+      if (document.getElementById('heldOrdersModal')) await openHeldOrders();
+      else await refreshHeldCount();
+      if (typeof loadKOTOrders === 'function' && document.getElementById('kotOrdersList')) loadKOTOrders();
+    } catch (e) {
+      heldMsg(e.message, 'error');
+      if (btn) { btn.disabled = false; btn.style.opacity = ''; }
+    }
+  };
+
   // Print a running tab's bill without settling it - what the table asks for when it wants to see
   // where the bill stands before paying. The list is left open: a bill is often printed, looked at,
   // and then added to or paid from the same row.
@@ -9363,7 +9417,9 @@ document.addEventListener("DOMContentLoaded", () => {
     // order matters: updatePOSCart resets the open bill when the cart is empty
     window.posOpenBill = { id: d.order_id, number: d.order_number };
     window.posMarkAllSent(cart);
+    window.posMarkDone(cart);          // and of that, what the kitchen has already finished
     window._kotSentForCurrentOrder = true;
+    updateCartFn();                    // draw it again: the marks above are what the labels read
     if (d.customer_id && window.rgPosCustomer && window.rgPosCustomer.load) window.rgPosCustomer.load(d.customer_id);
     closeHeldOrders();
     refreshHeldCount();
@@ -9395,6 +9451,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const last = cart[cart.length - 1];
       if (last.addons.length) last.cartKey += '_a' + last.addons.map(a => a.id).sort().join('-');
+      if (+it.done_qty > 0) last.doneQty = +it.done_qty;   // the kitchen has already sent this much out
     });
   }
 
@@ -10032,6 +10089,7 @@ document.addEventListener("DOMContentLoaded", () => {
   //   posSent[cartKey] = how many of that line the kitchen already has
   window.posOpenBill = null;
   let posSent = {};
+  let posDone = {};
   // what the kitchen doesn't have yet: dishes (by line) and whether order add-ons changed
   window.posKitchenDelta = function (cart) {
     const items = [];
@@ -10048,8 +10106,14 @@ document.addEventListener("DOMContentLoaded", () => {
     return { items, addons, combos };
   };
   window.posMarkAllSent = function (cart) { posSent = {}; cart.forEach(it => { posSent[it.cartKey || String(it.id)] = it.quantity; }); };
-  window.posResetBill = function () { window.posOpenBill = null; posSent = {}; window._kotSentForCurrentOrder = false; };
+  window.posResetBill = function () { window.posOpenBill = null; posSent = {}; posDone = {}; window._kotSentForCurrentOrder = false; };
   window.posSentQty = function (key) { return posSent[key] || 0; };
+  // Read back off the cart, the same way posMarkAllSent is - and for the same reason: drawing the
+  // cart can reset the open bill, so this has to be applied after that has happened, not during.
+  window.posMarkDone = function (cart) { posDone = {}; cart.forEach(it => { if (+it.doneQty > 0) posDone[it.cartKey || String(it.id)] = +it.doneQty; }); };
+  // Of what was already sent, how much the kitchen has finished. "In kitchen" on a dish that
+  // came out twenty minutes ago is worse than no label at all - it reads as still waiting.
+  window.posDoneQty = function (key) { return posDone[key] || 0; };
 
   async function sendToKitchen() {
     const cart = typeof posCart !== 'undefined' ? posCart : (window.posCart || []);

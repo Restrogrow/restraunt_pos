@@ -1156,7 +1156,33 @@ function handleListOpenBills($conn, $restaurant_id) {
           AND o.order_status NOT IN ('Cancelled','Rejected') AND o.deleted_at IS NULL
         ORDER BY o.created_at DESC LIMIT 50");
     $stmt->execute([$restaurant_id]);
-    echo json_encode(['success' => true, 'orders' => $stmt->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // What is still cooking on each bill. This list is where someone stands when they want to
+    // know whether the food is out yet, so it carries the tickets rather than making them go
+    // to the KOT board and match order numbers by eye.
+    $open = [];
+    if ($rows) {
+        try {
+            $kotCols = $conn->query("SHOW COLUMNS FROM kot")->fetchAll(PDO::FETCH_COLUMN);
+            if (in_array('order_id', $kotCols, true)) {
+                $stationField = in_array('station', $kotCols, true) ? 'k.station' : "'kitchen' AS station";
+                $ids = array_map('intval', array_column($rows, 'id'));
+                $in  = implode(',', array_fill(0, count($ids), '?'));
+                $ts  = $conn->prepare("SELECT k.order_id, k.id, k.kot_number, k.kot_status, $stationField,
+                        (SELECT COALESCE(SUM(ki.quantity), 0) FROM kot_items ki WHERE ki.kot_id = k.id) AS item_count
+                    FROM kot k
+                    WHERE k.order_id IN ($in) AND k.kot_status NOT IN ('Completed', 'Cancelled')
+                    ORDER BY k.id");
+                $ts->execute($ids);
+                foreach ($ts->fetchAll(PDO::FETCH_ASSOC) as $t) { $open[(int)$t['order_id']][] = $t; }
+            }
+        } catch (Throwable $e) { /* a bill listed without its tickets is still a usable bill */ }
+    }
+    foreach ($rows as &$r) { $r['open_tickets'] = $open[(int)$r['id']] ?? []; }
+    unset($r);
+
+    echo json_encode(['success' => true, 'orders' => $rows], JSON_UNESCAPED_UNICODE);
 }
 
 function handleResumeOpenBill($conn, $restaurant_id) {
@@ -1174,6 +1200,29 @@ function handleResumeOpenBill($conn, $restaurant_id) {
         FROM order_items oi WHERE oi.order_id = ? ORDER BY oi.id");
     $st->execute([$orderId]);
     $items = array_map(function ($r) { $r['addons'] = $r['addons'] ? (json_decode($r['addons'], true) ?: []) : []; return $r; }, $st->fetchAll(PDO::FETCH_ASSOC));
+
+    // How much of each line the kitchen has already finished, so the cart can say so instead of
+    // leaving every line reading "In kitchen" long after the food went out. Counted off the
+    // completed tickets; anything still cooking is deliberately not counted as done.
+    $doneBy = [];
+    try {
+        $dq = $conn->prepare("SELECT ki.menu_item_id, ki.item_name, COALESCE(SUM(ki.quantity), 0) AS q
+            FROM kot_items ki JOIN kot k ON k.id = ki.kot_id
+            WHERE k.order_id = ? AND k.kot_status = 'Completed'
+            GROUP BY ki.menu_item_id, ki.item_name");
+        $dq->execute([$orderId]);
+        foreach ($dq->fetchAll(PDO::FETCH_ASSOC) as $d) {
+            $key = ($d['menu_item_id'] !== null && $d['menu_item_id'] !== '') ? 'id:' . (int)$d['menu_item_id'] : 'nm:' . mb_strtolower(trim((string)$d['item_name']));
+            $doneBy[$key] = (float)$d['q'];
+        }
+    } catch (Throwable $e) { $doneBy = []; }
+    foreach ($items as &$itD) {
+        $key = ($itD['menu_item_id'] !== null && $itD['menu_item_id'] !== '') ? 'id:' . (int)$itD['menu_item_id'] : 'nm:' . mb_strtolower(trim((string)$itD['item_name']));
+        $take = min((float)$itD['quantity'], $doneBy[$key] ?? 0);
+        $itD['done_qty'] = $take;
+        if ($take > 0) { $doneBy[$key] -= $take; }   // two lines of the same dish share the finished count
+    }
+    unset($itD);
     $hc = $conn->prepare("SELECT c.id FROM orders o JOIN customers c ON c.restaurant_id = o.restaurant_id AND c.phone = o.customer_phone WHERE o.id = ? AND o.customer_phone <> '' LIMIT 1");
     $hc->execute([$orderId]);
     $custId = $hc->fetchColumn() ?: null;

@@ -158,6 +158,9 @@
 .pk-bill b { color: #064E3B; }
 .pk-bill em { display: block; color: #B45309; font-style: normal; font-weight: 700; }
 .pk-sent { display: inline-block; padding: 0 6px; border-radius: 999px; background: #DCFCE7; color: #15803D; font-size: .66rem; font-weight: 800; vertical-align: 2px; }
+/* Already made and out. Filled rather than tinted, so a glance down the cart separates what is
+   finished from what the kitchen still has - the two must not read as the same state. */
+.pk-done { display: inline-block; padding: 0 6px; border-radius: 999px; background: #15803D; color: #fff; font-size: .66rem; font-weight: 800; vertical-align: 2px; }
 .kt-item .kt-tag { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #FFEDD5; color: #C2410C; font-size: .66rem; font-weight: 800; font-style: normal; vertical-align: 2px; }
 
 
