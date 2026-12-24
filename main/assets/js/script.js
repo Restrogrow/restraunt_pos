@@ -7639,7 +7639,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="modal-content" style="background: white; border-radius: 12px; max-width: 600px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.2);">
               <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 1.5rem; border-bottom: 1px solid #e5e7eb; background: #1f2937;">
                 <h2 style="margin: 0; font-size: 1.5rem; color: #ffffff; font-weight: 600;">Order Details</h2>
-                <button onclick="this.closest('.modal-overlay').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #ffffff; padding: 0; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.2)'; this.style.color='#ffffff'" onmouseout="this.style.background='none'; this.style.color='#ffffff'">&times;</button>
+                <div style="display:flex;align-items:center;gap:.6rem;"><button type="button" onclick="window.printOrder(${order.id})" title="Print bill" style="display:inline-flex;align-items:center;gap:.35rem;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;font:inherit;font-size:.9rem;font-weight:600;padding:.4rem .75rem;border-radius:7px;cursor:pointer;" onmouseover="this.style.background='rgba(255,255,255,.26)'" onmouseout="this.style.background='rgba(255,255,255,.14)'"><span class="material-symbols-rounded" style="font-size:1.05rem;" aria-hidden="true">print</span>Print</button><button onclick="this.closest('.modal-overlay').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #ffffff; padding: 0; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.2)'; this.style.color='#ffffff'" onmouseout="this.style.background='none'; this.style.color='#ffffff'">&times;</button></div>
               </div>
               <div class="modal-body" style="padding: 1.5rem; background: white;">
                 <div style="margin-bottom: 1.5rem;">
@@ -7785,7 +7785,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="modal-content" style="max-width: 600px;">
               <div class="modal-header">
                 <h2>Order Details</h2>
-                <button onclick="this.closest('.modal-overlay').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button>
+                <div style="display:flex;align-items:center;gap:.6rem;"><button type="button" onclick="window.printOrder(${order.id})" title="Print bill" style="display:inline-flex;align-items:center;gap:.35rem;background:#1f2937;border:1px solid #1f2937;color:#fff;font:inherit;font-size:.9rem;font-weight:600;padding:.4rem .75rem;border-radius:7px;cursor:pointer;" onmouseover="this.style.background='#374151'" onmouseout="this.style.background='#1f2937'"><span class="material-symbols-rounded" style="font-size:1.05rem;" aria-hidden="true">print</span>Print</button><button onclick="this.closest('.modal-overlay').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button></div>
               </div>
               <div class="modal-body" style="padding: 2rem;">
                 <div style="margin-bottom: 1.5rem;">
@@ -11825,7 +11825,11 @@ async function completeKOT(kotId) {
       // leaving them to go and find it is how an unpaid order gets forgotten — this is the one
       // moment the person is looking at it, so this is where it should be payable and printable.
       if (data.order_id && window.showFullOrderDetails) {
-        setTimeout(function () { window.showFullOrderDetails(data.order_id); }, 250);
+        // The ticket is done, so the KOT board is the wrong place to be left standing — what it
+        // became is an order now. Move to Orders first and open it there, so closing the modal
+        // leaves the till looking at the order rather than back on a board it has left.
+        if (window.showPage) window.showPage('ordersPage');
+        setTimeout(function () { window.showFullOrderDetails(data.order_id); }, 450);
       }
       if (typeof window.renderTableMap === 'function' && document.getElementById('tableMapContainer')) {
         setTimeout(renderTableMap, 500);
@@ -12345,14 +12349,14 @@ window.printOrder = async function(orderId, preset, opts) {
       const itemRate = parseFloat(it.price != null ? it.price : it.unit_price) || (itemTotal / qty) || 0;
       return `
         <tr>
-          <td style="text-align:center; padding:4px 2px; font-size:11px; border-bottom:1px dashed #d1d5db; color:#6b7280; width:18px;">${idx + 1}</td>
+          <td style="text-align:center; padding:4px 2px; font-size:11px; border-bottom:1px dashed #d1d5db; color:#6b7280;">${idx + 1}</td>
           <td style="padding:4px 2px; font-size:12px; border-bottom:1px dashed #d1d5db;">
             <div style="font-weight:600; color:#111827;">${escapeHtml(it.item_name || it.name)}</div>
             ${(it.notes || it.special_instructions) ? `<div style="color:#b45309; font-size:10px; font-style:italic;">${escapeHtml(it.notes || it.special_instructions)}</div>` : ''}
           </td>
-          <td style="text-align:center; padding:4px 2px; font-size:11px; border-bottom:1px dashed #d1d5db; width:22px;">${qty}</td>
-          <td style="text-align:right; padding:4px 2px; font-size:11px; border-bottom:1px dashed #d1d5db; width:55px;">${formatCurrency(itemRate)}</td>
-          <td style="text-align:right; padding:4px 2px; font-weight:600; font-size:12px; border-bottom:1px dashed #d1d5db; width:60px;">${formatCurrency(itemTotal)}</td>
+          <td style="text-align:center; padding:4px 2px; font-size:11px; border-bottom:1px dashed #d1d5db;">${qty}</td>
+          <td style="text-align:right; padding:4px 2px; font-size:10px; border-bottom:1px dashed #d1d5db;">${itemRate.toFixed(2)}</td>
+          <td style="text-align:right; padding:4px 2px; font-weight:600; font-size:11px; border-bottom:1px dashed #d1d5db;">${itemTotal.toFixed(2)}</td>
         </tr>
       `;
     }).join('');
@@ -12407,14 +12411,19 @@ window.printOrder = async function(orderId, preset, opts) {
         .pay-to .label { color:#6b7280; font-size:9px; }
         .pay-to .name { font-weight:700; font-size:12px; color:#111827; }
         .items-section { margin:8px 0; }
-        .items-tbl { width:100%; border-collapse:collapse; }
-        .items-tbl th { font-size:9px; font-weight:700; text-transform:uppercase; padding:4px 2px; border-bottom:2px solid #111827; color:#111827; letter-spacing:0.5px; white-space:nowrap; }
-        .items-tbl th.col-idx { width:18px; text-align:center; color:#6b7280; }
-        .items-tbl th.col-item { text-align:left; }
-        .items-tbl th.col-qty { width:26px; text-align:center; }
-        .items-tbl th.col-rate { width:55px; text-align:right; }
-        .items-tbl th.col-total { width:60px; text-align:right; }
-        .items-tbl td { vertical-align:top; overflow-wrap:break-word; }
+        /* table-layout:fixed and widths in per cent, never pixels. Pixel columns plus nowrap headers
+           add up to more than 58mm paper holds once the amounts are long - "Rs.2000.00" rather than
+           "Rs.99" - and the table then grew past the rest of the bill: the name, the Pay To box and
+           the rules above it stayed narrow while the items ran off the edge of the paper. Fixed
+           layout makes the columns share the width they are given instead of demanding their own. */
+        .items-tbl { width:100%; table-layout:fixed; border-collapse:collapse; }
+        .items-tbl th { font-size:9px; font-weight:700; text-transform:uppercase; padding:4px 2px; border-bottom:2px solid #111827; color:#111827; letter-spacing:0.5px; }
+        .items-tbl th.col-idx { width:8%; text-align:center; color:#6b7280; }
+        .items-tbl th.col-item { width:30%; text-align:left; }
+        .items-tbl th.col-qty { width:10%; text-align:center; }
+        .items-tbl th.col-rate { width:25%; text-align:right; }
+        .items-tbl th.col-total { width:27%; text-align:right; }
+        .items-tbl td { vertical-align:top; overflow-wrap:break-word; word-break:break-word; }
         .items-tbl tbody tr:last-child td { border-bottom:1px dashed #d1d5db; }
         .sep-line { border:none; border-top:1px dashed #9ca3af; margin:4px 0; }
         .divider { border:none; border-top:2px dashed #9ca3af; margin:8px 0; }
