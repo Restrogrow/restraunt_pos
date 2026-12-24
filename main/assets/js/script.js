@@ -9315,7 +9315,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // not have to know which of the two a thing happens to be.
   async function loadOpenAndHeld() {
     let running = [], held = [];
-    try { const a = await heldOrdersRequest('list_open_bills'); running = (a && a.success && a.orders) || []; } catch (e) {}
+    let openMeta = { total: 0, oldest: null };
+    try {
+      const a = await heldOrdersRequest('list_open_bills');
+      running = (a && a.success && a.orders) || [];
+      if (a && a.success) openMeta = { total: parseInt(a.total, 10) || running.length, oldest: a.oldest || null };
+    } catch (e) {}
+    window._rgOpenMeta = openMeta;
     window._rgOpenBills = {};
     running.forEach(o => { window._rgOpenBills[parseInt(o.id, 10)] = o; });
     // the table picker lights up the tables that already have a tab running
@@ -9394,10 +9400,32 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     box.innerHTML =
-      (running.length ? heldSectionHtml('Still to pay', 'A bill the kitchen already has. Open it to add more, then Pay.', running, 'running') : '') +
+      (running.length ? heldSectionHtml('Still to pay', openBillsBlurb(running), running, 'running') : '') +
       (held.length ? heldSectionHtml('On hold', 'A cart parked for later. Nothing has gone to the kitchen.', held, 'held') : '');
   }
   window.openHeldOrders = openHeldOrders;
+
+  // A tab left open from an earlier day is money the restaurant has not been paid, and nothing
+  // used to say so: the list is capped at 50 and sorted newest first, so the oldest unpaid bills
+  // simply fell off the end. This says how many there really are and how far back they go.
+  function openBillsBlurb(running) {
+    const base = 'A bill the kitchen already has. Open it to add more, then Pay.';
+    const meta = window._rgOpenMeta || {};
+    const total = parseInt(meta.total, 10) || running.length;
+    const bits = [];
+    if (total > running.length) bits.push('Showing the newest ' + running.length + ' of ' + total + '.');
+    const old = running.filter(o => !isToday(o.created_at)).length;
+    const hidden = total > running.length ? total - running.length : 0;
+    if (old + hidden > 0) bits.push((old + hidden) + ' left open from an earlier day — settle or write them off.');
+    return base + (bits.length ? ' ' + bits.join(' ') : '');
+  }
+
+  function isToday(ts) {
+    const d = new Date(String(ts || '').replace(' ', 'T'));
+    if (isNaN(d)) return true;   // unreadable date: do not cry wolf
+    const now = new Date();
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  }
 
   function heldSectionHtml(title, blurb, list, kind) {
     const cur = window.globalCurrencySymbol || '₹';
@@ -9412,6 +9440,9 @@ document.addEventListener("DOMContentLoaded", () => {
           '<div style="flex:1;min-width:0;">' +
             '<div style="font-weight:600;">' + escapeHtml(o.order_number) + ' · ' + (o.table_number ? 'Table ' + escapeHtml(o.table_number) : 'Takeaway') + '</div>' +
             '<div style="font-size:0.8rem;color:#6b7280;">' + n + (n === 1 ? ' item · ' : ' items · ') + cur + parseFloat(o.total).toFixed(2) + (time ? ' · ' + time : '') + '</div>' +
+            (kind === 'running' && !isToday(o.created_at)
+              ? '<div style="font-size:0.75rem;font-weight:700;color:#ea580c;">Open since ' + escapeHtml(time || 'an earlier day') + ' — not paid</div>'
+              : '') +
             openTicketsHtml(o) + '</div>' +
           (kind === 'running'
             ? '<button type="button" class="btn btn-secondary" style="padding:6px 8px;width:40px;min-width:0;flex:0 0 40px;" title="Print bill" onclick="printOpenBill(' + id + ')"><span class="material-symbols-rounded" style="font-size:1.1rem;vertical-align:middle;">receipt_long</span></button>' +
@@ -15046,6 +15077,22 @@ async function loadReports() {
       netProfitEl.textContent = formatCurrencyNoDecimals(netProfit);
       netProfitEl.style.color = netProfit < 0 ? '#e74c3c' : '#28a745';
     }
+    // Total sales is every bill raised. What was actually taken, and what is still owed, are the
+    // two numbers an owner closes the day on, and the report never said either of them.
+    const collectedEl = document.getElementById('reportCollected');
+    const outstandingEl = document.getElementById('reportOutstanding');
+    const outstandingLabelEl = document.getElementById('reportOutstandingLabel');
+    if (collectedEl) collectedEl.textContent = formatCurrencyNoDecimals(data.summary?.collected || 0);
+    if (outstandingEl) {
+      const owed = data.summary?.outstanding || 0;
+      const n = data.summary?.outstanding_count || 0;
+      outstandingEl.textContent = formatCurrencyNoDecimals(owed);
+      outstandingEl.style.color = owed > 0 ? '#ea580c' : '';
+      if (outstandingLabelEl) outstandingLabelEl.textContent = n ? `Still to collect (${n} ${n === 1 ? 'bill' : 'bills'})` : 'Still to collect';
+      if (outstandingEl.parentElement) outstandingEl.parentElement.title = owed > 0
+        ? 'Bills raised but not settled: running tabs, bills on account, deliveries not collected. They are inside Total sales.'
+        : 'Everything billed in this period has been settled.';
+    }
 
     // Update sales table based on report type
     if (salesTable) {
@@ -15296,6 +15343,8 @@ function exportReportsToCSV() {
   // Add summary
   csv += 'Summary\n';
   csv += 'Total Sales,' + escapeCsv(formatCurrencyForCsv(data.summary?.total_sales || 0)) + '\n';
+  csv += 'Collected,' + escapeCsv(formatCurrencyForCsv(data.summary?.collected || 0)) + '\n';
+  csv += 'Still to collect,' + escapeCsv(formatCurrencyForCsv(data.summary?.outstanding || 0)) + '\n';
   csv += 'Total Orders,' + (data.summary?.total_orders || 0) + '\n';
   csv += 'Items Sold,' + (data.summary?.total_items || 0) + '\n';
   csv += 'Total Customers,' + (data.summary?.total_customers || 0) + '\n';
@@ -15421,6 +15470,8 @@ function exportReportsToPDF() {
     startY: 32,
     body: [
       ['Total Sales', formatCurrency(data.summary?.total_sales || 0)],
+      ['Collected', formatCurrency(data.summary?.collected || 0)],
+      ['Still to collect', formatCurrency(data.summary?.outstanding || 0)],
       ['Total Orders', String(data.summary?.total_orders || 0)],
       ['Items Sold', String(data.summary?.total_items || 0)],
       ['Total Customers', String(data.summary?.total_customers || 0)],

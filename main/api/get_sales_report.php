@@ -178,6 +178,19 @@ try {
     $sales = $salesStmt->fetch(PDO::FETCH_ASSOC);
     $totalSales = $sales['total_sales'] ?? 0;
     
+    // Of that, what has actually been taken, and what is still owed.
+    //
+    // Total sales counts every bill that was raised, paid or not - which is right, but on its own
+    // it is the number an owner reconciles against the drawer at closing time and cannot. A
+    // running tab, a bill settled "on account", a delivery not collected: all of it sits inside
+    // total sales with nothing saying so. Both figures go out so the two can be told apart.
+    $collectedStmt = $conn->prepare("SELECT COALESCE(SUM(CASE WHEN payment_status = 'Paid' THEN total ELSE 0 END), 0) collected,
+            COALESCE(SUM(CASE WHEN payment_status <> 'Paid' THEN total ELSE 0 END), 0) outstanding,
+            COALESCE(SUM(CASE WHEN payment_status <> 'Paid' THEN 1 ELSE 0 END), 0) outstanding_count
+        FROM orders WHERE restaurant_id = ? AND " . $dateConditionNoAlias . $paymentFilter);
+    $collectedStmt->execute(array_merge([$restaurant_id], $dateParams, $paymentFilterParams));
+    $money = $collectedStmt->fetch(PDO::FETCH_ASSOC) ?: ['collected' => 0, 'outstanding' => 0, 'outstanding_count' => 0];
+
     // Get total orders
     $ordersParams = array_merge([$restaurant_id], $dateParams, $paymentFilterParams);
     $ordersStmt = $conn->prepare("SELECT COUNT(*) as total_orders FROM orders WHERE restaurant_id = ? AND " . $dateConditionNoAlias . $paymentFilter);
@@ -375,6 +388,9 @@ try {
             'total_items' => intval($totalItems),
             'total_customers' => intval($totalCustomers),
             'total_expenses' => floatval($totalExpenses),
+            'collected' => floatval($money['collected']),
+            'outstanding' => floatval($money['outstanding']),
+            'outstanding_count' => intval($money['outstanding_count']),
             'net_profit' => floatval($totalSales) - floatval($totalExpenses)
         ],
         'sales_details' => $salesDetails,

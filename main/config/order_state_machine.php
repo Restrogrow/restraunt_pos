@@ -236,6 +236,60 @@ function validateAndUpdateOrderStatus(
     $updateStmt = $conn->prepare($updateSql);
     $updateStmt->execute($allParams);
 
+    // The kitchen is told the moment an order is accepted - whatever kind of order it is.
+    //
+    // Until now a kitchen ticket was only ever made for a guest sitting at a table (see
+    // fireOrderConfirmedActions, which calls createDineInKOT inside a Dine-in-with-a-table
+    // branch). So a website Delivery or Takeaway order appeared on the Orders screen and
+    // nowhere else: no ticket on the kitchen display, nothing out of the kitchen printer.
+    // Over sixty days that was 111 orders across 12 restaurants - food nobody in the kitchen
+    // was ever shown. The POS has been writing table-less Takeaway tickets all along and the
+    // kitchen board has never filtered on order type, so there was nothing holding it back.
+    //
+    // Made on accept, not when the order arrives, so an order the restaurant rejects never
+    // reaches the line. createDineInKOT (name is historical) refuses to make a second ticket
+    // for an order that already has one, so running this on both Accepted and Preparing is safe.
+    if ($newStatus === 'Accepted' || $newStatus === 'Preparing') {
+        try {
+            $ticketRid = $restaurantId ?? ($order['restaurant_id'] ?? null);
+            if ($ticketRid) {
+                $hasTicket = $conn->prepare('SELECT 1 FROM kot WHERE order_id = ? LIMIT 1');
+                $hasTicket->execute([$orderId]);
+                if (!$hasTicket->fetchColumn()) {
+                    $fullStmt2 = $conn->prepare('SELECT * FROM orders WHERE id = ? LIMIT 1');
+                    $fullStmt2->execute([$orderId]);
+                    $fullOrder2 = $fullStmt2->fetch(PDO::FETCH_ASSOC);
+                    // A POS bill writes its own tickets from the till. A meal-plan delivery is not
+                    // cooked to order and would bury the board, so it stays off it as before.
+                    $src = $fullOrder2 ? (string)($fullOrder2['source'] ?? '') : '';
+                    if ($fullOrder2 && $src !== 'pos' && $src !== 'subscription') {
+                        $itStmt2 = $conn->prepare('SELECT menu_item_id AS id, item_name AS name, variation_name, quantity, unit_price AS price, addons, notes FROM order_items WHERE order_id = ?');
+                        $itStmt2->execute([$orderId]);
+                        $ticketItems = [];
+                        foreach ($itStmt2->fetchAll(PDO::FETCH_ASSOC) as $ri) {
+                            $ticketItems[] = [
+                                'id' => $ri['id'],
+                                'name' => $ri['name'],
+                                'variation_name' => $ri['variation_name'],
+                                'quantity' => (int)$ri['quantity'],
+                                'price' => (float)$ri['price'],
+                                'addons' => $ri['addons'] ? json_decode($ri['addons'], true) : [],
+                                'notes' => $ri['notes'] ?? null,
+                            ];
+                        }
+                        if ($ticketItems) {
+                            require_once __DIR__ . '/order_confirmation.php';
+                            createDineInKOT($conn, $ticketRid, $fullOrder2, $ticketItems);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            // never block the accept itself: the order still moves, the ticket is just missing
+            error_log('kitchen ticket on accept, order ' . $orderId . ': ' . $e->getMessage());
+        }
+    }
+
     // Growth module hook: award loyalty points / complete a pending referral
     // exactly once, the moment an order lands on 'Completed'. Runs inside
     // the same lock/transaction as the status update above. Failures here

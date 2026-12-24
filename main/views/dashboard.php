@@ -3708,6 +3708,10 @@ function toggleGatewayProvider() {
 
         <div class="lg-stats">
           <div class="lg-stat" style="--c:#2563eb"><span class="sx-ic material-symbols-rounded">payments</span><div><small>Total sales</small><b id="reportTotalSales"><?php echo htmlspecialchars($currency_symbol); ?>0.00</b></div></div>
+          <?php /* Total sales is every bill raised, paid or not. These two split it, because at
+                   closing time the question is what is in the drawer and what is still owed. */ ?>
+          <div class="lg-stat" style="--c:#16a34a"><span class="sx-ic material-symbols-rounded">account_balance_wallet</span><div><small>Collected</small><b id="reportCollected"><?php echo htmlspecialchars($currency_symbol); ?>0.00</b></div></div>
+          <div class="lg-stat" style="--c:#ea580c"><span class="sx-ic material-symbols-rounded">pending_actions</span><div><small id="reportOutstandingLabel">Still to collect</small><b id="reportOutstanding"><?php echo htmlspecialchars($currency_symbol); ?>0.00</b></div></div>
           <div class="lg-stat" style="--c:#7c3aed"><span class="sx-ic material-symbols-rounded">receipt_long</span><div><small>Orders</small><b id="reportTotalOrders">0</b></div></div>
           <div class="lg-stat" style="--c:#0891b2"><span class="sx-ic material-symbols-rounded">shopping_bag</span><div><small>Items sold</small><b id="reportTotalItems">0</b></div></div>
           <div class="lg-stat" style="--c:#d97706"><span class="sx-ic material-symbols-rounded">group</span><div><small>Customers</small><b id="reportTotalCustomers">0</b></div></div>

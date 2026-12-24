@@ -1280,7 +1280,23 @@ function handleListOpenBills($conn, $restaurant_id) {
     foreach ($rows as &$r) { $r['open_tickets'] = $open[(int)$r['id']] ?? []; }
     unset($r);
 
-    echo json_encode(['success' => true, 'orders' => $rows], JSON_UNESCAPED_UNICODE);
+    // How many there really are. The list is capped at 50, newest first - so a restaurant that
+    // lets tabs pile up (one had 194 open since October) could not even see its oldest unpaid
+    // bills, let alone settle them. The count goes out so the till can say so, and the oldest
+    // date so it can say how long the money has been sitting there.
+    $total = 0; $oldest = null;
+    try {
+        $cStmt = $conn->prepare("SELECT COUNT(*) n, MIN(created_at) oldest FROM orders o
+            WHERE o.restaurant_id = ? AND o.payment_status = 'Pending'
+              AND COALESCE(o.notes, '') LIKE '%[POS open bill]%'
+              AND o.order_status NOT IN ('Cancelled','Rejected') AND o.deleted_at IS NULL");
+        $cStmt->execute([$restaurant_id]);
+        $c = $cStmt->fetch(PDO::FETCH_ASSOC);
+        $total = (int)($c['n'] ?? 0);
+        $oldest = $c['oldest'] ?? null;
+    } catch (Throwable $e) { $total = count($rows); }
+
+    echo json_encode(['success' => true, 'orders' => $rows, 'total' => $total, 'oldest' => $oldest], JSON_UNESCAPED_UNICODE);
 }
 
 function handleResumeOpenBill($conn, $restaurant_id) {
