@@ -9313,7 +9313,8 @@ document.addEventListener("DOMContentLoaded", () => {
             '<div style="font-weight:600;">' + escapeHtml(o.order_number) + ' · ' + (o.table_number ? 'Table ' + escapeHtml(o.table_number) : 'Takeaway') + '</div>' +
             '<div style="font-size:0.8rem;color:#6b7280;">' + n + (n === 1 ? ' item · ' : ' items · ') + cur + parseFloat(o.total).toFixed(2) + (time ? ' · ' + time : '') + '</div></div>' +
           (kind === 'running'
-            ? '<button type="button" class="btn" style="padding:6px 10px;width:auto;flex:0 0 auto;background:#16a34a;color:#fff;border:none;" onclick="payOpenBill(' + id + ')">Pay</button>' +
+            ? '<button type="button" class="btn btn-secondary" style="padding:6px 8px;width:40px;min-width:0;flex:0 0 40px;" title="Print bill" onclick="printOpenBill(' + id + ')"><span class="material-symbols-rounded" style="font-size:1.1rem;vertical-align:middle;">receipt_long</span></button>' +
+              '<button type="button" class="btn" style="padding:6px 10px;width:auto;flex:0 0 auto;background:#16a34a;color:#fff;border:none;" onclick="payOpenBill(' + id + ')">Pay</button>' +
               '<button type="button" class="btn btn-primary" style="padding:6px 12px;width:auto;flex:0 0 auto;" onclick="resumeOpenBill(' + id + ')">Add more</button>'
             : '<button type="button" class="btn btn-primary" style="padding:6px 12px;width:auto;flex:0 0 auto;" onclick="resumeHeldOrder(' + id + ')">Resume</button>' +
               '<button type="button" class="btn btn-secondary" style="padding:6px 8px;width:40px;min-width:0;flex:0 0 40px;" title="Discard" onclick="discardHeldOrder(' + id + ')"><span class="material-symbols-rounded" style="font-size:1.1rem;vertical-align:middle;">delete</span></button>') +
@@ -9326,6 +9327,14 @@ document.addEventListener("DOMContentLoaded", () => {
   // of the orders cache, and these bills come from their own query, so each one is put there
   // first — otherwise the button reports it cannot read the order. The list closes before the
   // window opens, so the two are never stacked.
+  // Print a running tab's bill without settling it - what the table asks for when it wants to see
+  // where the bill stands before paying. The list is left open: a bill is often printed, looked at,
+  // and then added to or paid from the same row.
+  window.printOpenBill = function (orderId) {
+    if (typeof window.printOrder === 'function') window.printOrder(orderId);
+    else if (typeof showNotification === 'function') showNotification('Printing is not available on this screen.', 'error');
+  };
+
   window.payOpenBill = function (orderId) {
     const row = (window._rgOpenBills || {})[orderId];
     if (row) {

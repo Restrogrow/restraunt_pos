@@ -177,15 +177,17 @@ try {
 
         $conn->commit();
 
-        // A bill with no kitchen ticket - one made with the POS "Bill" button, or a
-        // counter sale that never needed the kitchen - has nothing that will ever move
-        // it along: the kitchen is what walks an order to Ready, and a human marks it
-        // Completed from Orders. So it sat under New for ever, paid. Settling it is the
-        // only thing that happens to such an order, so that is when it is done.
-        // Orders that DO have a ticket are left to the kitchen, as before.
+        // Nothing left to wait for, so the order is done. A bill with no kitchen ticket -
+        // one made with the POS "Bill" button, or a counter sale that never needed the
+        // kitchen - has nothing that would ever move it along: the kitchen is what walks
+        // an order to Ready, and a human marks it Completed from Orders. So it sat under
+        // New for ever, paid. The same is true once every ticket is done: the food is out
+        // and the money is in, and leaving it short of Completed only means someone has to
+        // go and close it by hand. An order with a ticket still cooking is left alone -
+        // paying early at the counter must not finish an order the kitchen is still on.
         if ($status === 'Paid') {
             try {
-                $k = $conn->prepare("SELECT COUNT(*) FROM kot WHERE order_id = ?");
+                $k = $conn->prepare("SELECT COUNT(*) FROM kot WHERE order_id = ? AND kot_status NOT IN ('Completed', 'Cancelled')");
                 $k->execute([$orderId]);
                 if ((int)$k->fetchColumn() === 0 && function_exists('advanceLinkedOrderWithKitchen')) {
                     advanceLinkedOrderWithKitchen($conn, (int)$orderId, 'Completed', $restaurant_id);
