@@ -26,7 +26,14 @@
     ready: { label: 'Done – served', icon: 'done_all', cls: 'dark', next: 'Complete' }
   };
 
-  function stageOf(k) { return String(k.kot_status || k.status || 'Pending').toLowerCase(); }
+  // Settings > Ordering > Kitchen ticket steps. On one step a ticket never sits in "cooking" or
+  // "ready", so the board is one column and every live ticket belongs in it — including any that
+  // were moved along before the setting changed, which would otherwise land in a hidden column.
+  var simple = false;
+  function stageOf(k) {
+    var st = String(k.kot_status || k.status || 'Pending').toLowerCase();
+    return simple && st !== 'completed' && st !== 'cancelled' ? 'pending' : st;
+  }
   function isBar(k) { return k.station === 'bar'; }
   function label(k) { return isBar(k) ? 'BOT' : 'KOT'; }
   function shortNo(k) { var n = String(k.kot_number || k.id); var m = n.match(/(\d{3,5})$/); return m ? m[1] : n; }
@@ -40,6 +47,7 @@
 
   function ticket(k, fresh) {
     var st = stageOf(k), act = ACTION[st] || ACTION.pending;
+    if (simple) act = { label: 'Complete order', icon: 'done_all', cls: 'dark', next: 'Complete' };
     if (isBar(k) && st === 'pending') act = { label: 'Start making', icon: 'local_bar', cls: act.cls, next: act.next };
     var type = String(k.order_type || '').toLowerCase();
     var isTable = !!k.table_number;
@@ -123,10 +131,12 @@
           '<div class="kds-col-b" data-kds-list="' + c.key + '">' + S.skeleton('card', c.key === 'pending' ? 2 : 1) + '</div></section>';
       }).join('');
       o.board.setAttribute('data-view', view);
+      o.board.setAttribute('data-flow', simple ? 'simple' : 'full');
       if (o.stages) {
         o.stages.innerHTML = [{ key: 'all', title: 'All' }].concat(COLS).map(function (c) {
           return '<button type="button" class="kds-stage' + (c.key === view ? ' on' : '') + '" data-stage="' + c.key + '" aria-pressed="' + (c.key === view) + '"><i></i>' + c.title + '<em data-kds-count="' + c.key + '">0</em></button>';
         }).join('');
+        o.stages.setAttribute('data-flow', simple ? 'simple' : 'full');
         o.stages.addEventListener('click', function (e) { var b = e.target.closest('[data-stage]'); if (b) api.filter(b.getAttribute('data-stage')); });
       }
 
@@ -172,6 +182,12 @@
         return S.getJSON('../api/get_kot.php?restaurant_id=' + S.rid).then(function (res) {
           if (!res || !res.success) throw new Error((res && res.message) || 'Could not load tickets');
           hasBar = !!res.has_bar;
+          var wasSimple = simple;
+          simple = res.kot_flow === 'simple';
+          if (simple !== wasSimple) colSig = {};   // the cards say something different now
+          if (o.board) o.board.setAttribute('data-flow', simple ? 'simple' : 'full');
+          if (o.stages) o.stages.setAttribute('data-flow', simple ? 'simple' : 'full');
+          if (simple && view !== 'all' && view !== 'pending') api.filter('pending');
           paintStations(res.kots || []);
           var list = (res.kots || []).filter(function (k) { return !busy[k.id] && stationOk(k); });
           var ids = list.filter(function (k) { return stageOf(k) === 'pending'; }).map(function (k) { return String(k.id); });

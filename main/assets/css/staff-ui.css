@@ -528,3 +528,12 @@ body.st-body .swal2-container { z-index: 100000 !important; }
 .kdp-sheet [hidden] { display: none !important; }
 .kdp-foot { display: flex; gap: 8px; margin: 16px 0 0; padding: 10px 12px; border-radius: var(--st-r-sm); background: var(--st-soft); color: var(--st-muted); font-size: .76rem; line-height: 1.5; }
 .kdp-foot .material-symbols-rounded { flex-shrink: 0; font-size: 17px; }
+
+/* One-step kitchens (Settings > Ordering > Kitchen ticket steps): a ticket goes in and comes out,
+   so the two middle columns describe states nothing is ever in. Hidden rather than removed, so
+   switching the setting back needs no reload. */
+.kds-board[data-flow="simple"] .kds-col[data-col="preparing"],
+.kds-board[data-flow="simple"] .kds-col[data-col="ready"],
+.kds-stages[data-flow="simple"] [data-stage="preparing"],
+.kds-stages[data-flow="simple"] [data-stage="ready"] { display: none; }
+.kds-board[data-flow="simple"] { grid-template-columns: minmax(0, 1fr); }
