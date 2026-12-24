@@ -19,15 +19,16 @@
   function statusOf(o) { return String((o && o.order_status) || 'Pending'); }
   // second row under Ongoing: one chip per stage
   var STAGES = [['Pending', 'New'], ['Scheduled', 'Scheduled'], ['Accepted', 'Accepted'], ['Preparing', 'Preparing'], ['Ready', 'Ready'], ['Served', 'Served']];
-  // A one-step kitchen (Settings > Ordering > Kitchen ticket steps) never puts an order through
-  // scheduled, accepted, cooking, ready or served - its ticket goes in, it comes out, the order is
-  // done - so those chips can only ever read 0 and are five things to scan past on every glance.
-  // New is the only stage an order rests at there. Anything left over from before the setting
-  // changed is still in All ongoing, which is the chip that opens by default.
-  function stagesFor() {
-    if (window.rgKotFlow !== 'simple') return STAGES;
-    return STAGES.filter(function (x) { return x[0] === 'Pending'; });
+  // One-step kitchens split the ongoing list by money instead (see drawBar). 'pay:' keeps these
+  // apart from the stage values, which are order statuses, so one remembered chip can never be
+  // read as the other when the setting changes.
+  var PAYCHIPS = [['pay:unpaid', 'Unpaid'], ['pay:part', 'Part paid'], ['pay:paid', 'Paid']];
+  function payGroup(o) {
+    var p = String((o && o.payment_status) || 'Pending');
+    return p === 'Paid' ? 'pay:paid' : p === 'Partially Paid' ? 'pay:part' : 'pay:unpaid';
   }
+  function simpleFlow() { return window.rgKotFlow === 'simple'; }
+
   // order type (Online Orders): All · Delivery · Dine-in · Takeaway, from the order_type field
   var TYPES = [['all', 'All types', 'list'], ['delivery', 'Delivery', 'two_wheeler'], ['dinein', 'Dine-in', 'restaurant'], ['takeaway', 'Takeaway', 'shopping_bag']];
   var TYPED = { online: true };
@@ -95,9 +96,23 @@
     if (!sub) { sub = document.createElement('div'); sub.id = 'rgOrderSub_' + key; sub.className = 'ot-sub'; el.parentNode.insertBefore(sub, el.nextSibling); }
     if (st.tab !== 'ongoing') { sub.hidden = true; return; }
     sub.hidden = false;
+    // The chosen chip is remembered between visits, and the two rows hold different kinds of
+    // value. Changing the kitchen-steps setting would otherwise leave the list filtered by a chip
+    // that is no longer drawn - an empty Orders page with nothing on screen explaining why.
+    if (st.sub && (st.sub.indexOf('pay:') === 0) !== simpleFlow()) { st.sub = ''; rememberSub(key, ''); }
     var ongoing = st.orders.filter(function (o) { return GROUPS.ongoing.test(statusOf(o)); });
-    var chip = function (v, label, n) { var on = (st.sub || '') === v; return '<button type="button" class="ot-chip' + (on ? ' on' : '') + (n ? '' : ' zero') + (v ? ' st-' + v.toLowerCase() : '') + '" data-ot-key="' + key + '" data-ot-sub="' + v + '" aria-pressed="' + on + '">' + label + '<em>' + n + '</em></button>'; };
-    sub.innerHTML = chip('', 'All ongoing', ongoing.length) + stagesFor().map(function (x) { var lb = st.type === 'takeaway' && x[0] === 'Served' ? 'Picked up' : st.type === 'delivery' && x[0] === 'Served' ? 'Out for delivery' : (st.type === 'takeaway' || st.type === 'delivery') && x[0] === 'Ready' ? 'Ready for pickup' : x[1]; return chip(x[0], lb, ongoing.filter(function (o) { return statusOf(o) === x[0]; }).length); }).join('');
+    var chip = function (v, label, n) { var on = (st.sub || '') === v; return '<button type="button" class="ot-chip' + (on ? ' on' : '') + (n ? '' : ' zero') + (v ? ' st-' + v.toLowerCase().replace(/[^a-z]/g, '') : '') + '" data-ot-key="' + key + '" data-ot-sub="' + v + '" aria-pressed="' + on + '">' + label + '<em>' + n + '</em></button>'; };
+    // A one-step kitchen (Settings > Ordering > Kitchen ticket steps) has one ongoing stage and one
+    // only: New. Stage chips there would read "All ongoing 2 · New 2" - the same orders counted
+    // twice - and the other five can never be anything but 0. What is actually worth splitting at
+    // that counter is the money: who has paid and who has not.
+    if (simpleFlow()) {
+      sub.innerHTML = chip('', 'All ongoing', ongoing.length) + PAYCHIPS.map(function (x) {
+        return chip(x[0], x[1], ongoing.filter(function (o) { return payGroup(o) === x[0]; }).length);
+      }).join('');
+      return;
+    }
+    sub.innerHTML = chip('', 'All ongoing', ongoing.length) + STAGES.map(function (x) { var lb = st.type === 'takeaway' && x[0] === 'Served' ? 'Picked up' : st.type === 'delivery' && x[0] === 'Served' ? 'Out for delivery' : (st.type === 'takeaway' || st.type === 'delivery') && x[0] === 'Ready' ? 'Ready for pickup' : x[1]; return chip(x[0], lb, ongoing.filter(function (o) { return statusOf(o) === x[0]; }).length); }).join('');
   }
 
   /** called by displayOrders / displayOnlineOrders with the full list; returns the orders to show */
@@ -110,12 +125,16 @@
     st.orders = st.type === 'all' ? st.all : st.all.filter(function (o) { return typeOf(o) === st.type; });
     orders = st.orders;
     drawBar(key);
-    var shown = orders.filter(function (o) { var s = statusOf(o); return GROUPS[st.tab].test(s) && (st.tab !== 'ongoing' || !st.sub || s === st.sub); });
+    var subOk = function (o) {
+      if (st.tab !== 'ongoing' || !st.sub) return true;
+      return st.sub.indexOf('pay:') === 0 ? payGroup(o) === st.sub : statusOf(o) === st.sub;
+    };
+    var shown = orders.filter(function (o) { return GROUPS[st.tab].test(statusOf(o)) && subOk(o); });
     if (!shown.length && orders.length) {
       // the list has orders, just none in this tab: say so instead of the generic "no orders"
       setTimeout(function () {
         var c = document.getElementById(LISTS[key]);
-        if (c && state[key].tab === st.tab && !c.querySelector('.order-card')) c.innerHTML = '<div class="ot-empty"><span class="material-symbols-rounded">' + GROUPS[st.tab].icon + '</span><b>' + (st.tab === 'ongoing' && st.sub ? 'No ' + ((STAGES.filter(function (x) { return x[0] === st.sub; })[0] || [0, st.sub])[1]).toLowerCase() + ' orders right now.' : GROUPS[st.tab].empty) + '</b><button type="button" data-ot-key="' + key + '" data-ot-tab="all">Show all ' + orders.length + ' orders</button></div>';
+        if (c && state[key].tab === st.tab && !c.querySelector('.order-card')) c.innerHTML = '<div class="ot-empty"><span class="material-symbols-rounded">' + GROUPS[st.tab].icon + '</span><b>' + (st.tab === 'ongoing' && st.sub ? 'No ' + ((STAGES.concat(PAYCHIPS).filter(function (x) { return x[0] === st.sub; })[0] || [0, st.sub])[1]).toLowerCase() + ' orders right now.' : GROUPS[st.tab].empty) + '</b><button type="button" data-ot-key="' + key + '" data-ot-tab="all">Show all ' + orders.length + ' orders</button></div>';
       }, 0);
     }
     if (!orders.length && st.all.length && st.type !== 'all') {
