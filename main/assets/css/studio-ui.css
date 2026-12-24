@@ -1923,7 +1923,10 @@ section.iv-auto { display: block; padding: 6px 16px; cursor: default; }
    the cashier could not see what they had rung up. The list keeps a floor it cannot shrink past,
    and the cart itself scrolls when even that will not fit, so Pay stays reachable. */
 .ps .pos-cart-section { min-height: 0; overflow: hidden auto; }
-.ps .pos-cart-items { flex: 1 1 auto; min-height: 180px; overflow-y: auto; }
+/* A studio cart line is 73px against about 45 on a staff till — the name and price stack above
+   32px tap targets — so the same floor shows far fewer of them here. Measured per skin rather
+   than shared: 240 shows the most lines on this one, 180 on the other. */
+.ps .pos-cart-items { flex: 1 1 auto; min-height: 240px; overflow-y: auto; }
 /* Pay/Hold/KOT ride along the bottom of the cart however tall the rows above come to. The list
    having a floor means the cart can outgrow its box on a laptop, and these would then sit below
    the fold — which is why the list used to be allowed to vanish instead. Now neither has to go. */
