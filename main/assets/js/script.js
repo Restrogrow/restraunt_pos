@@ -7639,7 +7639,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="modal-content" style="background: white; border-radius: 12px; max-width: 600px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.2);">
               <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 1.5rem; border-bottom: 1px solid #e5e7eb; background: #1f2937;">
                 <h2 style="margin: 0; font-size: 1.5rem; color: #ffffff; font-weight: 600;">Order Details</h2>
-                <div style="display:flex;align-items:center;gap:.6rem;"><button type="button" onclick="window.printOrder(${order.id})" title="Print bill" style="display:inline-flex;align-items:center;gap:.35rem;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;font:inherit;font-size:.9rem;font-weight:600;padding:.4rem .75rem;border-radius:7px;cursor:pointer;" onmouseover="this.style.background='rgba(255,255,255,.26)'" onmouseout="this.style.background='rgba(255,255,255,.14)'"><span class="material-symbols-rounded" style="font-size:1.05rem;" aria-hidden="true">print</span>Print</button><button onclick="this.closest('.modal-overlay').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #ffffff; padding: 0; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.2)'; this.style.color='#ffffff'" onmouseout="this.style.background='none'; this.style.color='#ffffff'">&times;</button></div>
+                <div style="display:flex;align-items:center;gap:.6rem;">${(window.markPaidButtonHtml ? window.markPaidButtonHtml(order) : '').replace('markOrderPaid(', 'rgModalMarkPaid(')}<button type="button" onclick="window.printOrder(${order.id})" title="Print bill" style="display:inline-flex;align-items:center;gap:.35rem;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;font:inherit;font-size:.9rem;font-weight:600;padding:.4rem .75rem;border-radius:7px;cursor:pointer;" onmouseover="this.style.background='rgba(255,255,255,.26)'" onmouseout="this.style.background='rgba(255,255,255,.14)'"><span class="material-symbols-rounded" style="font-size:1.05rem;" aria-hidden="true">print</span>Print</button><button onclick="this.closest('.modal-overlay').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #ffffff; padding: 0; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.2)'; this.style.color='#ffffff'" onmouseout="this.style.background='none'; this.style.color='#ffffff'">&times;</button></div>
               </div>
               <div class="modal-body" style="padding: 1.5rem; background: white;">
                 <div style="margin-bottom: 1.5rem;">
@@ -7785,7 +7785,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="modal-content" style="max-width: 600px;">
               <div class="modal-header">
                 <h2>Order Details</h2>
-                <div style="display:flex;align-items:center;gap:.6rem;"><button type="button" onclick="window.printOrder(${order.id})" title="Print bill" style="display:inline-flex;align-items:center;gap:.35rem;background:#1f2937;border:1px solid #1f2937;color:#fff;font:inherit;font-size:.9rem;font-weight:600;padding:.4rem .75rem;border-radius:7px;cursor:pointer;" onmouseover="this.style.background='#374151'" onmouseout="this.style.background='#1f2937'"><span class="material-symbols-rounded" style="font-size:1.05rem;" aria-hidden="true">print</span>Print</button><button onclick="this.closest('.modal-overlay').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button></div>
+                <div style="display:flex;align-items:center;gap:.6rem;">${(window.markPaidButtonHtml ? window.markPaidButtonHtml(order) : '').replace('markOrderPaid(', 'rgModalMarkPaid(')}<button type="button" onclick="window.printOrder(${order.id})" title="Print bill" style="display:inline-flex;align-items:center;gap:.35rem;background:#1f2937;border:1px solid #1f2937;color:#fff;font:inherit;font-size:.9rem;font-weight:600;padding:.4rem .75rem;border-radius:7px;cursor:pointer;" onmouseover="this.style.background='#374151'" onmouseout="this.style.background='#1f2937'"><span class="material-symbols-rounded" style="font-size:1.05rem;" aria-hidden="true">print</span>Print</button><button onclick="this.closest('.modal-overlay').remove()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button></div>
               </div>
               <div class="modal-body" style="padding: 2rem;">
                 <div style="margin-bottom: 1.5rem;">
@@ -12625,6 +12625,16 @@ async function markOrderPaid(orderId, btn) {
     if (btn) btn.disabled = false;
   }
 }
+// Mark paid from inside the order modal. Pressing it does what the orders list does: open the
+// payment window, where the method and the amount are chosen. That window refreshes the list
+// itself. The order modal is closed first so the two do not stack on top of each other — an
+// earlier version reopened the modal straight after and tore the payment window down with it.
+window.rgModalMarkPaid = function (orderId, btn) {
+  var m = document.getElementById('orderDetailsModal');
+  if (m) m.remove();
+  document.body.style.overflow = '';          // the modal had locked scrolling
+  if (typeof window.markOrderPaid === 'function') window.markOrderPaid(orderId, btn);
+};
 window.markOrderPaid = markOrderPaid;
 
 async function updateOrderStatus(orderId, status, btn) {
