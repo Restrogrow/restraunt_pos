@@ -503,3 +503,281 @@ function validateAndUpdatePaymentStatus(
     // "payment just became Paid" should gate on this flag, not just 'success'.
     return ['success' => true, 'transitioned' => true, 'message' => "Payment updated from {$currentStatus} to {$newStatus}"];
 }
+
+if (!function_exists('advanceLinkedOrderWithKitchen')) {
+    /**
+     * Keep a linked order (e.g. a website dine-in order) in step with its
+     * kitchen ticket: ticket Preparing → order Preparing, ticket Ready /
+     * Completed → order Ready. Only ever moves forward, one allowed step at a
+     * time (Pending/Accepted → Preparing → Ready → Served → Completed), so it
+     * never skips the order state machine and never touches a finished or
+     * cancelled order.
+     *
+     * On a full kitchen it stops at Ready and staff mark Served/Completed. On a
+     * one-step kitchen (Settings › Ordering › Kitchen ticket steps) there is no
+     * cooking-then-ready to report and the button on the ticket says "Complete
+     * order", so it is given 'Completed' and walks the whole way: otherwise the
+     * order sat in Orders under New for ever while the kitchen had long finished
+     * with it. Loyalty points still fire once, on that last step, because every
+     * step goes through validateAndUpdateOrderStatus.
+     *
+     * An order with a kitchen ticket and a bar ticket (config/prep_stations.php)
+     * is Ready only when both are: until then it stays at Preparing.
+     * Returns true when this call moved the order onto $target.
+     */
+    function advanceLinkedOrderWithKitchen($conn, $orderId, $target, $restaurant_id, $kotId = 0) {
+        if (!$orderId || !function_exists('validateAndUpdateOrderStatus')) return false;
+        if (($target === 'Ready' || $target === 'Completed') && $kotId) {
+            require_once __DIR__ . '/prep_stations.php';
+            if (stationOtherTicketsOpen($conn, (int)$orderId, (int)$kotId) > 0) $target = 'Preparing';
+        }
+        $rank = ['Pending' => 0, 'Accepted' => 1, 'Preparing' => 2, 'Ready' => 3, 'Served' => 4, 'Completed' => 5];
+        if (!isset($rank[$target])) return false;
+        $st = $conn->prepare("SELECT order_status FROM orders WHERE id = ? AND restaurant_id = ?");
+        $st->execute([$orderId, $restaurant_id]);
+        $current = $st->fetchColumn();
+        if ($current === false || !isset($rank[$current]) || $rank[$current] >= $rank[$target]) return false;
+        foreach (['Preparing', 'Ready', 'Served', 'Completed'] as $step) {
+            if ($rank[$step] <= $rank[$current]) continue;
+            $r = validateAndUpdateOrderStatus($conn, (int)$orderId, $step, [], [], $restaurant_id);
+            if (empty($r['success'])) {
+                error_log('advanceLinkedOrderWithKitchen: order ' . $orderId . ' → ' . $step . ' skipped: ' . ($r['message'] ?? ''));
+                return false;
+            }
+            $current = $step;
+            if ($step === $target) return true;
+        }
+        return false;
+    }
+}
+
+if (!function_exists('kotNotifyReady')) {
+    /** "Order ready" (or "Drinks ready" for a bar ticket) push to the waiters; never fails the kitchen's request. */
+    function kotNotifyReady($conn, $restaurant_id, int $orderId, string $station = '') {
+        try {
+            require_once __DIR__ . '/../config/push_notification.php';
+            notifyWaitersOrderReady($conn, (string)$restaurant_id, $orderId, $station);
+        } catch (Throwable $e) {
+            error_log('kot_operations.php: waiter notification failed (non-fatal): ' . $e->getMessage());
+        }
+        // a delivery order the kitchen just made ready: its Shiprocket Quick rider (config/quick_delivery.php)
+        require_once __DIR__ . '/../config/quick_delivery.php';
+        qdAfterOrderChange($conn, (string)$restaurant_id, $orderId);
+    }
+}
+
+if (!function_exists('linkWebsiteKotToOrder')) {
+    /**
+     * Website dine-in tickets ("Order #ORD-… - Website Order") belong to an
+     * order that already exists. Older tickets were saved without kot.order_id,
+     * so marking them Ready/Complete created a second, 'Paid' order from the
+     * ticket and double-counted the sale. Link such a ticket to its real order
+     * (by order number, same restaurant) before acting on it.
+     */
+    function linkWebsiteKotToOrder($conn, array &$kot, $restaurant_id) {
+        if (!empty($kot['order_id'])) return;
+        if (!preg_match('/^Order #(\S+) - Website Order/', (string)($kot['notes'] ?? ''), $m)) return;
+        $st = $conn->prepare("SELECT id FROM orders WHERE order_number = ? AND restaurant_id = ? LIMIT 1");
+        $st->execute([$m[1], $restaurant_id]);
+        $orderId = (int)$st->fetchColumn();
+        if (!$orderId) return;
+        try {
+            $conn->prepare("UPDATE kot SET order_id = ? WHERE id = ?")->execute([$orderId, $kot['id']]);
+        } catch (PDOException $e) {
+            error_log('linkWebsiteKotToOrder: ' . $e->getMessage());
+        }
+        $kot['order_id'] = $orderId;
+    }
+}
+
+if (!function_exists('verifyKotCartItemPrices')) {
+    /**
+     * Verifies every cart item's price against menu_items/menu_item_variations
+     * before it's trusted for a counter/KOT order — mirrors
+     * process_website_order.php's server-side price verification and
+     * pos_operations.php's verifyPosCartItemPrices(). Without this, $item['price']
+     * from the POST body was inserted into kot_items unchecked, so a modified
+     * request (or a page CSRFing a logged-in staff session) could under-ring
+     * every item.
+     *
+     * @return string|null An error message if any item fails verification, or
+     *                      null if every item is valid.
+     */
+    function verifyKotCartItemPrices($conn, $restaurant_id, array $cartItems): ?string {
+        $menuItemIds = [];
+        foreach ($cartItems as $ci) {
+            $mid = (int)($ci['id'] ?? 0);
+            if ($mid > 0) $menuItemIds[] = $mid;
+        }
+        $menuItemIds = array_values(array_unique($menuItemIds));
+        if (empty($menuItemIds)) {
+            return 'Cart contains no valid items';
+        }
+
+        $placeholders = implode(',', array_fill(0, count($menuItemIds), '?'));
+        $menuStmt = $conn->prepare("SELECT id, base_price, is_available FROM menu_items WHERE id IN ($placeholders) AND restaurant_id = ?");
+        $menuStmt->execute(array_merge($menuItemIds, [$restaurant_id]));
+        $menuItemsById = [];
+        foreach ($menuStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $menuItemsById[(int)$row['id']] = $row;
+        }
+
+        $varStmt = $conn->prepare("SELECT menu_item_id, variation_name, price FROM menu_item_variations WHERE menu_item_id IN ($placeholders)");
+        $varStmt->execute($menuItemIds);
+        $variationsByItem = [];
+        foreach ($varStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $variationsByItem[(int)$row['menu_item_id']][$row['variation_name']] = (float)$row['price'];
+        }
+
+        foreach ($cartItems as $ci) {
+            $mid = (int)($ci['id'] ?? 0);
+            $menuRow = $menuItemsById[$mid] ?? null;
+            if (!$menuRow || !$menuRow['is_available']) {
+                return 'One or more items are no longer available';
+            }
+
+            $expectedPrice = (float)$menuRow['base_price'];
+            $variationName = $ci['variation_name'] ?? ($ci['variationName'] ?? '');
+            if (!empty($variationName)) {
+                if (!isset($variationsByItem[$mid][$variationName])) {
+                    return 'Invalid item variation';
+                }
+                $expectedPrice = $variationsByItem[$mid][$variationName];
+            }
+
+            if (abs((float)($ci['price'] ?? 0) - $expectedPrice) > 0.01) {
+                error_log("KOT price mismatch for menu item $mid (restaurant $restaurant_id): client sent " . ($ci['price'] ?? 'null') . ", expected $expectedPrice");
+                return 'Item price mismatch — please refresh the menu and try again';
+            }
+        }
+
+        return null;
+    }
+}
+
+if (!function_exists('handleCreateKOT')) {
+function handleCreateKOT() {
+    // Get connection using getConnection() for lazy connection support
+    if (function_exists('getConnection')) {
+        $conn = getConnection();
+    } else {
+        // Fallback to $pdo if getConnection() doesn't exist (backward compatibility)
+        global $pdo;
+        $conn = $pdo ?? null;
+        if (!$conn) {
+            throw new Exception('Database connection not available');
+        }
+    }
+    $restaurant_id = $_SESSION['restaurant_id'];
+    $table_id = $_POST['tableId'] ?? null;
+    $order_type = $_POST['orderType'] ?? 'Dine-in';
+    $customer_name = $_POST['customerName'] ?? '';
+    $cart_items = json_decode($_POST['cartItems'], true);
+    $subtotal = floatval($_POST['subtotal']);
+    $tax = floatval($_POST['tax']);
+    $total = floatval($_POST['total']);
+    $notes = $_POST['notes'] ?? '';
+    
+    if (empty($cart_items)) {
+        echo json_encode(['success' => false, 'message' => 'No items in cart'], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+
+    $priceError = verifyKotCartItemPrices($conn, $restaurant_id, $cart_items);
+    if ($priceError !== null) {
+        echo json_encode(['success' => false, 'message' => $priceError], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+
+    $kot_number = generateKOTNumber($conn, $restaurant_id);
+    
+    // Get customer details if provided
+    $customer_phone = $_POST['customerPhone'] ?? '';
+    $customer_email = $_POST['customerEmail'] ?? '';
+    $customer_address = $_POST['customerAddress'] ?? '';
+    
+    
+    try {
+        $conn->beginTransaction();
+        
+        // Check if customer columns exist
+        $checkKotCols = $conn->query("SHOW COLUMNS FROM kot LIKE 'customer_phone'");
+        if ($checkKotCols->rowCount() > 0) {
+            // Insert KOT with customer details
+            $kot_sql = "INSERT INTO kot (restaurant_id, kot_number, table_id, order_type, customer_name, customer_phone, customer_email, customer_address, subtotal, tax, total, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $kot_stmt = $conn->prepare($kot_sql);
+            $kot_stmt->execute([$restaurant_id, $kot_number, $table_id, $order_type, $customer_name, $customer_phone, $customer_email, $customer_address, $subtotal, $tax, $total, $notes]);
+        } else {
+            // Insert KOT without customer details (fallback)
+            $kot_sql = "INSERT INTO kot (restaurant_id, kot_number, table_id, order_type, customer_name, subtotal, tax, total, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $kot_stmt = $conn->prepare($kot_sql);
+            $kot_stmt->execute([$restaurant_id, $kot_number, $table_id, $order_type, $customer_name, $subtotal, $tax, $total, $notes]);
+        }
+        $kot_id = $conn->lastInsertId();
+        
+        // Insert KOT items
+        foreach ($cart_items as $item) {
+            // Check if addons column exists in kot_items
+            $kotItemsHasAddons = false;
+            try {
+                $checkAddonsCol = $conn->query("SHOW COLUMNS FROM kot_items LIKE 'addons'");
+                $kotItemsHasAddons = $checkAddonsCol && $checkAddonsCol->rowCount() > 0;
+            } catch (Exception $e) {}
+            
+            if ($kotItemsHasAddons) {
+                // --- Server-side addon price verification ---
+                // Look up actual addon prices from DB; ignore client-provided prices
+                $verifiedAddons = [];
+                if (!empty($item['addons']) && is_array($item['addons'])) {
+                    foreach ($item['addons'] as $addon) {
+                        $addonId = (int)($addon['id'] ?? 0);
+                        if ($addonId <= 0) continue; // skip client-invented addons without IDs
+                        require_once __DIR__ . '/../config/addon_tables.php';
+                        ensureAddonScopeSchema($conn);
+                        $addonStmt = $conn->prepare("SELECT id, addon_name, addon_price, " . addonScopeSelect($conn) . ", is_available FROM meal_addons WHERE id = ? AND restaurant_id = ? AND is_available = 1");
+                        $addonStmt->execute([$addonId, $restaurant_id]);
+                        $dbAddon = $addonStmt->fetch(PDO::FETCH_ASSOC);
+                        // an "only certain items" add-on may only ride on a dish it belongs to
+                        if ($dbAddon && !addonFitsItem($dbAddon, (int)($item['id'] ?? 0), addonItemLinks($conn, (string)$restaurant_id, [$addonId]))) {
+                            error_log("KOT addon validation: addon id={$addonId} is not offered with item " . (int)($item['id'] ?? 0));
+                            $dbAddon = null;
+                        }
+                        if ($dbAddon) {
+                            $verifiedAddons[] = [
+                                'id'    => (int)$dbAddon['id'],
+                                'name'  => $dbAddon['addon_name'],
+                                'price' => (float)$dbAddon['addon_price'],
+                            ];
+                        } else {
+                            error_log("KOT addon validation: addon id={$addonId} not found or unavailable for restaurant {$restaurant_id}");
+                        }
+                    }
+                }
+                $addonsJson = !empty($verifiedAddons) ? json_encode($verifiedAddons, JSON_UNESCAPED_UNICODE) : null;
+                // --- End addon price verification ---
+                $item_sql = "INSERT INTO kot_items (kot_id, menu_item_id, item_name, quantity, unit_price, total_price, addons) VALUES (?, ?, ?, ?, ?, ?, ?)";
+                $item_stmt = $conn->prepare($item_sql);
+                $item_stmt->execute([$kot_id, $item['id'], $item['name'], $item['quantity'], $item['price'], $item['price'] * $item['quantity'], $addonsJson]);
+            } else {
+                $item_sql = "INSERT INTO kot_items (kot_id, menu_item_id, item_name, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, ?, ?)";
+                $item_stmt = $conn->prepare($item_sql);
+                $item_stmt->execute([$kot_id, $item['id'], $item['name'], $item['quantity'], $item['price'], $item['price'] * $item['quantity']]);
+            }
+        }
+        
+        $conn->commit();
+        invKick($conn, $restaurant_id);   // stock, sold-out dishes, low-stock alerts
+        
+        echo json_encode([
+            'success' => true,
+            'message' => 'KOT created successfully',
+            'kot_id' => $kot_id,
+            'kot_number' => $kot_number
+        ], JSON_UNESCAPED_UNICODE);
+        
+    } catch (Exception $e) {
+        $conn->rollBack();
+        throw $e;
+    }
+}
+}

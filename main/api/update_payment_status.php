@@ -177,6 +177,24 @@ try {
 
         $conn->commit();
 
+        // A bill with no kitchen ticket - one made with the POS "Bill" button, or a
+        // counter sale that never needed the kitchen - has nothing that will ever move
+        // it along: the kitchen is what walks an order to Ready, and a human marks it
+        // Completed from Orders. So it sat under New for ever, paid. Settling it is the
+        // only thing that happens to such an order, so that is when it is done.
+        // Orders that DO have a ticket are left to the kitchen, as before.
+        if ($status === 'Paid') {
+            try {
+                $k = $conn->prepare("SELECT COUNT(*) FROM kot WHERE order_id = ?");
+                $k->execute([$orderId]);
+                if ((int)$k->fetchColumn() === 0 && function_exists('advanceLinkedOrderWithKitchen')) {
+                    advanceLinkedOrderWithKitchen($conn, (int)$orderId, 'Completed', $restaurant_id);
+                }
+            } catch (Throwable $e) {
+                error_log('update_payment_status.php: completing a ticketless paid bill: ' . $e->getMessage());
+            }
+        }
+
         require_once __DIR__ . '/../config/activity_log.php';
         $on = $conn->prepare('SELECT order_number, total FROM orders WHERE id = ?'); $on->execute([$orderId]); $onRow = $on->fetch(PDO::FETCH_ASSOC) ?: [];
         logActivity($conn, $restaurant_id, $status === 'Refunded' ? 'payment.refund' : 'payment.update',
