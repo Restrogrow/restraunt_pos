@@ -189,6 +189,14 @@ try {
             handleListHeldOrders($conn, $restaurant_id);
             break;
 
+        case 'list_open_bills':
+            handleListOpenBills($conn, $restaurant_id);
+            break;
+
+        case 'resume_open_bill':
+            handleResumeOpenBill($conn, $restaurant_id);
+            break;
+
         case 'resume_held':
             handleRetireHeldOrder($conn, $restaurant_id, true);
             break;
@@ -1119,6 +1127,57 @@ function handleListHeldOrders($conn, $restaurant_id) {
         ORDER BY o.created_at DESC LIMIT 50");
     $stmt->execute([$restaurant_id]);
     echo json_encode(['success' => true, 'orders' => $stmt->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+}
+
+// ── Open bills (POS "KOT" / "Bill") ─────────────────────────────────────────
+// A running tab: a real order, already in Orders and in the reports, marked
+// [POS open bill] and waiting to be paid. Unlike a held order it is NOT retired
+// when it is pulled back into the cart - the waiter is adding to a bill that
+// stays exactly where it was until Pay settles it.
+function openBillRow($conn, $restaurant_id, $orderId, $forUpdate = false) {
+    $stmt = $conn->prepare("SELECT id, order_number, table_id, total FROM orders
+        WHERE id = ? AND restaurant_id = ? AND payment_status = 'Pending'
+          AND COALESCE(notes, '') LIKE '%[POS open bill]%'
+          AND order_status NOT IN ('Cancelled','Rejected') AND deleted_at IS NULL" . ($forUpdate ? " FOR UPDATE" : ""));
+    $stmt->execute([$orderId, $restaurant_id]);
+    return $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+function handleListOpenBills($conn, $restaurant_id) {
+    require_once __DIR__ . '/../config/soft_delete_helpers.php';
+    ensureOrderSoftDeleteColumns($conn);
+    $stmt = $conn->prepare("SELECT o.id, o.order_number, o.table_id, t.table_number, o.total, o.created_at, o.customer_name,
+            (SELECT COALESCE(SUM(quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
+            (SELECT COUNT(*) FROM kot k WHERE k.order_id = o.id) AS kot_count
+        FROM orders o LEFT JOIN tables t ON t.id = o.table_id
+        WHERE o.restaurant_id = ? AND o.payment_status = 'Pending'
+          AND COALESCE(o.notes, '') LIKE '%[POS open bill]%'
+          AND o.order_status NOT IN ('Cancelled','Rejected') AND o.deleted_at IS NULL
+        ORDER BY o.created_at DESC LIMIT 50");
+    $stmt->execute([$restaurant_id]);
+    echo json_encode(['success' => true, 'orders' => $stmt->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+}
+
+function handleResumeOpenBill($conn, $restaurant_id) {
+    require_once __DIR__ . '/../config/soft_delete_helpers.php';
+    ensureOrderSoftDeleteColumns($conn);
+    $orderId = (int)($_POST['orderId'] ?? 0);
+    $bill = openBillRow($conn, $restaurant_id, $orderId);
+    if (!$bill) {
+        echo json_encode(['success' => false, 'message' => 'This bill was already paid or cancelled. Refresh the list.'], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    // the same shape resume_held returns, so the POS fills its cart the one way
+    $st = $conn->prepare("SELECT oi.menu_item_id, oi.item_name, oi.variation_name, oi.quantity, oi.unit_price, oi.addons,
+            (SELECT a.addon_id FROM order_item_addons a WHERE a.order_item_id = oi.id LIMIT 1) addon_id
+        FROM order_items oi WHERE oi.order_id = ? ORDER BY oi.id");
+    $st->execute([$orderId]);
+    $items = array_map(function ($r) { $r['addons'] = $r['addons'] ? (json_decode($r['addons'], true) ?: []) : []; return $r; }, $st->fetchAll(PDO::FETCH_ASSOC));
+    $hc = $conn->prepare("SELECT c.id FROM orders o JOIN customers c ON c.restaurant_id = o.restaurant_id AND c.phone = o.customer_phone WHERE o.id = ? AND o.customer_phone <> '' LIMIT 1");
+    $hc->execute([$orderId]);
+    $custId = $hc->fetchColumn() ?: null;
+    echo json_encode(['success' => true, 'order_id' => (int)$bill['id'], 'order_number' => $bill['order_number'],
+        'table_id' => $bill['table_id'], 'items' => $items, 'customer_id' => $custId ? (int)$custId : null], JSON_UNESCAPED_UNICODE);
 }
 
 function handleRetireHeldOrder($conn, $restaurant_id, $resume) {

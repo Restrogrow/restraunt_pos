@@ -9245,16 +9245,24 @@ document.addEventListener("DOMContentLoaded", () => {
     const showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
     showMsg(msg, type);
   }
+  // Both lists behind the one chip: the bills still to be paid, and the carts
+  // parked for later. A waiter looking for "what have I still got going" should
+  // not have to know which of the two a thing happens to be.
+  async function loadOpenAndHeld() {
+    let running = [], held = [];
+    try { const a = await heldOrdersRequest('list_open_bills'); running = (a && a.success && a.orders) || []; } catch (e) {}
+    try { const b = await heldOrdersRequest('list_held'); held = (b && b.success && b.orders) || []; } catch (e) {}
+    return { running, held };
+  }
+
   async function refreshHeldCount() {
     const badge = document.getElementById('heldOrdersCount');
-    if (!badge) return [];
-    try {
-      const d = await heldOrdersRequest('list_held');
-      const list = (d && d.success && d.orders) || [];
-      badge.textContent = list.length;
-      badge.style.display = list.length ? 'inline-block' : 'none';
-      return list;
-    } catch (e) { return []; }
+    if (!badge) return { running: [], held: [] };
+    const both = await loadOpenAndHeld();
+    const n = both.running.length + both.held.length;
+    badge.textContent = n;
+    badge.style.display = n ? 'inline-block' : 'none';
+    return both;
   }
   window.refreshHeldCount = refreshHeldCount;
 
@@ -9266,43 +9274,80 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function openHeldOrders() {
     closeHeldOrders();
-    const cur = window.globalCurrencySymbol || '₹';
     const modal = document.createElement('div');
     modal.id = 'heldOrdersModal';
     modal.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;padding:16px;';
-    modal.innerHTML = '<div style="background:#fff;border-radius:14px;width:100%;max-width:440px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.25);">' +
+    modal.innerHTML = '<div style="background:#fff;border-radius:14px;width:100%;max-width:460px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.25);">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #eee;">' +
-        '<strong style="font-size:1.05rem;">Held orders</strong>' +
+        '<strong style="font-size:1.05rem;">Open bills</strong>' +
         '<button type="button" onclick="closeHeldOrders()" style="border:0;background:none;font-size:22px;cursor:pointer;line-height:1;">&times;</button></div>' +
       '<div id="heldOrdersList" style="overflow:auto;padding:10px 16px 16px;"><p style="color:#6b7280;">Loading…</p></div></div>';
     modal.addEventListener('click', (e) => { if (e.target === modal) closeHeldOrders(); });
     document.body.appendChild(modal);
-    const list = await refreshHeldCount();
+    const { running, held } = await refreshHeldCount();
     const box = document.getElementById('heldOrdersList');
     if (!box) return;
-    if (!list.length) { box.innerHTML = '<p style="color:#6b7280;text-align:center;padding:18px 0;">No orders on hold.</p>'; return; }
-    box.innerHTML = list.map(o => {
-      const when = new Date(String(o.created_at).replace(' ', 'T'));
-      const time = isNaN(when) ? '' : when.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-      return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f3f4f6;">' +
-        '<div style="flex:1;min-width:0;">' +
-          '<div style="font-weight:600;">' + escapeHtml(o.order_number) + ' · ' + (o.table_number ? 'Table ' + escapeHtml(o.table_number) : 'Takeaway') + '</div>' +
-          '<div style="font-size:0.8rem;color:#6b7280;">' + (parseInt(o.item_count, 10) || 0) + ((parseInt(o.item_count, 10) || 0) === 1 ? ' item · ' : ' items · ') + cur + parseFloat(o.total).toFixed(2) + (time ? ' · ' + time : '') + '</div></div>' +
-        '<button type="button" class="btn btn-primary" style="padding:6px 12px;width:auto;flex:0 0 auto;" onclick="resumeHeldOrder(' + parseInt(o.id, 10) + ')">Resume</button>' +
-        '<button type="button" class="btn btn-secondary" style="padding:6px 8px;width:40px;min-width:0;flex:0 0 40px;" title="Discard" onclick="discardHeldOrder(' + parseInt(o.id, 10) + ')"><span class="material-symbols-rounded" style="font-size:1.1rem;vertical-align:middle;">delete</span></button>' +
-      '</div>';
-    }).join('');
+    if (!running.length && !held.length) {
+      box.innerHTML = '<p style="color:#6b7280;text-align:center;padding:18px 0;">Nothing open. Every bill is paid and no cart is on hold.</p>';
+      return;
+    }
+    box.innerHTML =
+      (running.length ? heldSectionHtml('Still to pay', 'A bill the kitchen already has. Open it to add more, then Pay.', running, 'running') : '') +
+      (held.length ? heldSectionHtml('On hold', 'A cart parked for later. Nothing has gone to the kitchen.', held, 'held') : '');
   }
   window.openHeldOrders = openHeldOrders;
 
-  async function resumeHeldOrder(orderId) {
+  function heldSectionHtml(title, blurb, list, kind) {
+    const cur = window.globalCurrencySymbol || '₹';
+    return '<div style="margin:6px 0 2px;"><div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;letter-spacing:0.6px;color:#6b7280;">' + escapeHtml(title) + '</div>' +
+      '<div style="font-size:0.75rem;color:#9ca3af;margin-bottom:4px;">' + escapeHtml(blurb) + '</div></div>' +
+      list.map(o => {
+        const when = new Date(String(o.created_at).replace(' ', 'T'));
+        const time = isNaN(when) ? '' : when.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const n = parseInt(o.item_count, 10) || 0;
+        const id = parseInt(o.id, 10);
+        return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f3f4f6;">' +
+          '<div style="flex:1;min-width:0;">' +
+            '<div style="font-weight:600;">' + escapeHtml(o.order_number) + ' · ' + (o.table_number ? 'Table ' + escapeHtml(o.table_number) : 'Takeaway') + '</div>' +
+            '<div style="font-size:0.8rem;color:#6b7280;">' + n + (n === 1 ? ' item · ' : ' items · ') + cur + parseFloat(o.total).toFixed(2) + (time ? ' · ' + time : '') + '</div></div>' +
+          (kind === 'running'
+            ? '<button type="button" class="btn btn-primary" style="padding:6px 12px;width:auto;flex:0 0 auto;" onclick="resumeOpenBill(' + id + ')">Add more</button>'
+            : '<button type="button" class="btn btn-primary" style="padding:6px 12px;width:auto;flex:0 0 auto;" onclick="resumeHeldOrder(' + id + ')">Resume</button>' +
+              '<button type="button" class="btn btn-secondary" style="padding:6px 8px;width:40px;min-width:0;flex:0 0 40px;" title="Discard" onclick="discardHeldOrder(' + id + ')"><span class="material-symbols-rounded" style="font-size:1.1rem;vertical-align:middle;">delete</span></button>') +
+        '</div>';
+      }).join('');
+  }
+
+  // Pull a running tab back into the cart. The bill is NOT retired: it stays
+  // open exactly as it was. Everything loaded is marked as already sent, so
+  // pressing KOT after this sends the kitchen only what was added now, and Pay
+  // settles the whole tab in one go.
+  async function resumeOpenBill(orderId) {
     const cart = typeof posCart !== 'undefined' ? posCart : (window.posCart || []);
     const updateCartFn = typeof updatePOSCart !== 'undefined' ? updatePOSCart : (window.updateWaiterPOSCart || window.updatePOSCart || (() => {}));
     if (cart.length) { heldMsg('Finish, hold or clear the current cart first.', 'error'); return; }
     let d;
-    try { d = await heldOrdersRequest('resume_held', orderId); } catch (e) { heldMsg('Network error. Please try again.', 'error'); return; }
-    if (!d || !d.success) { heldMsg((d && d.message) || 'Could not resume this order.', 'error'); openHeldOrders(); return; }
-    (d.items || []).forEach(it => {
+    try { d = await heldOrdersRequest('resume_open_bill', orderId); } catch (e) { heldMsg('Network error. Please try again.', 'error'); return; }
+    if (!d || !d.success) { heldMsg((d && d.message) || 'Could not open this bill.', 'error'); openHeldOrders(); return; }
+    heldFillCart(cart, d.items || []);
+    const sel = document.getElementById('selectPosTable');
+    if (sel) { sel.value = d.table_id ? String(d.table_id) : ''; sel.dispatchEvent(new Event("change")); }
+    updateCartFn();
+    // order matters: updatePOSCart resets the open bill when the cart is empty
+    window.posOpenBill = { id: d.order_id, number: d.order_number };
+    window.posMarkAllSent(cart);
+    window._kotSentForCurrentOrder = true;
+    if (d.customer_id && window.rgPosCustomer && window.rgPosCustomer.load) window.rgPosCustomer.load(d.customer_id);
+    closeHeldOrders();
+    refreshHeldCount();
+    heldMsg('Bill ' + d.order_number + ' is back in the cart. Add what you need, then KOT or Pay.', 'success');
+  }
+  window.resumeOpenBill = resumeOpenBill;
+
+  // Saved order lines back into POS cart lines. Shared by the two things that
+  // put an order back on screen: a held cart and a running tab.
+  function heldFillCart(cart, items) {
+    items.forEach(it => {
       if (!it.menu_item_id && it.variation_name === 'Add-on') {   // an order add-on line
         const aid = parseInt(it.addon_id, 10) || 0;
         cart.push({ id: 'addon-' + aid, isAddon: true, addonId: aid, cartKey: 'addon_' + aid, name: it.item_name, originalName: it.item_name, price: parseFloat(it.unit_price), image: null, quantity: parseInt(it.quantity, 10) || 1 });
@@ -9324,6 +9369,16 @@ document.addEventListener("DOMContentLoaded", () => {
       const last = cart[cart.length - 1];
       if (last.addons.length) last.cartKey += '_a' + last.addons.map(a => a.id).sort().join('-');
     });
+  }
+
+  async function resumeHeldOrder(orderId) {
+    const cart = typeof posCart !== 'undefined' ? posCart : (window.posCart || []);
+    const updateCartFn = typeof updatePOSCart !== 'undefined' ? updatePOSCart : (window.updateWaiterPOSCart || window.updatePOSCart || (() => {}));
+    if (cart.length) { heldMsg('Finish, hold or clear the current cart first.', 'error'); return; }
+    let d;
+    try { d = await heldOrdersRequest('resume_held', orderId); } catch (e) { heldMsg('Network error. Please try again.', 'error'); return; }
+    if (!d || !d.success) { heldMsg((d && d.message) || 'Could not resume this order.', 'error'); openHeldOrders(); return; }
+    heldFillCart(cart, d.items || []);
     const sel = document.getElementById('selectPosTable');
     if (sel) { sel.value = d.table_id ? String(d.table_id) : ''; sel.dispatchEvent(new Event("change")); }
     updateCartFn();

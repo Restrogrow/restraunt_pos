@@ -286,10 +286,16 @@ $initials = strtoupper(mb_substr($name_parts[0] ?? 'W', 0, 1) . (count($name_par
                         <div class="pos-cart-section">
                             <div class="pos-cart-header">
                                 <h3>Order Cart</h3>
-                                <button class="btn-clear-cart" id="clearCartBtn">
-                                    <span class="material-symbols-rounded">delete</span>
-                                    Clear Cart
-                                </button>
+                                <div style="display:flex;gap:6px;align-items:center;">
+                                    <button class="btn-clear-cart" id="heldOrdersBtn" type="button" onclick="openHeldOrders()" title="Bills still to pay, and carts put on hold">
+                                        <span class="material-symbols-rounded">receipt_long</span>
+                                        Open <span id="heldOrdersCount" style="display:none;min-width:18px;padding:0 5px;border-radius:999px;background:#f59e0b;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;"></span>
+                                    </button>
+                                    <button class="btn-clear-cart" id="clearCartBtn">
+                                        <span class="material-symbols-rounded">delete</span>
+                                        Clear Cart
+                                    </button>
+                                </div>
                             </div>
                             
                             <div class="pos-table-select">
