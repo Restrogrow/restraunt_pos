@@ -100,6 +100,25 @@
    *   active() true when this printer is configured to be used at all
    *   baud()   speed for USB / COM
    */
+  // Paper width defaults to 80mm, because anything that is not exactly 58 is read as 80. A 58mm
+  // printer set to 80 is sent a raster 576 dots wide when it can only lay down 384, and the usual
+  // answer to that is a blank slip — the printer connects, the job goes, and nothing comes out.
+  // Cheap 58mm printers almost all say so in their own name ("58Printer", "MTP-58", "BT-58"), so
+  // when one of those connects while the width is still at the default, take the printer at its
+  // word. Only ever narrows, and only from the default, so a width somebody chose is left alone.
+  function widthFromName(n, name) {
+    if (!/(^|[^0-9])58([^0-9]|$)/.test(String(name || ''))) return;
+    var key = n === 2 ? 'widthMM2' : 'widthMM';
+    var raw;
+    try { raw = JSON.parse(localStorage.getItem('printerSettings') || '{}'); } catch (e) { return; }
+    if (parseInt(raw[key], 10) === 58) return;            // already 58
+    if (parseInt(raw[key], 10) === 80) return;            // 80 on purpose: leave it
+    raw[key] = 58;
+    try { localStorage.setItem('printerSettings', JSON.stringify(raw)); } catch (e) { return; }
+    pushLog(n === 2 ? 'kot' : 'bill', ['paper width set to 58mm — the printer calls itself', String(name)]);
+    if (global.showNotification) global.showNotification('Paper set to 58mm for ' + name + '. Change it in Settings > Printer if the paper is 80mm.', 'info');
+  }
+
   function makeChannel(slot, cfg) {
     var state = 'idle';          // idle | connecting | connected | disconnected
     var kind = null;             // which transport is open: 'bluetooth' | 'serial'
@@ -185,6 +204,7 @@
       var prev = saved();
       var keep = prev && prev.kind === 'bluetooth' && prev.id === dev.id ? prev.route : null;
       remember({ kind: 'bluetooth', id: dev.id, name: dev.name || 'Bluetooth printer', route: keep || null });
+      widthFromName(slot === 'kot' ? 2 : 1, dev.name);
       var at = keep ? list.findIndex(function (r) { return r.key === keep; }) : -1;
       useRoute(at < 0 ? 0 : at);
       setState('connected');
