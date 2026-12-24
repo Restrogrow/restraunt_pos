@@ -252,6 +252,11 @@
 .ot-t { min-width: 46px; min-height: 40px; padding: 0 11px; border: 1.5px solid #E5E7EB; border-radius: 11px; background: #fff; color: #111827; font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
 .ot-t:hover { border-color: #FDBA74; }
 .ot-t.on { border-color: #F97316; background: #F97316; color: #fff; box-shadow: 0 6px 14px -8px rgba(249,115,22,.9); }
+/* A table that already has a tab running. One table, one bill: the dot is there so nobody starts
+   a second one on the same table without meaning to. */
+.ot-t.ot-busy { position: relative; border-color: #FDBA74; background: #FFF7ED; }
+.ot-t.ot-busy::after { content: ''; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #F97316; box-shadow: 0 0 0 2px #fff; }
+.ot-t.ot-busy.on::after { background: #fff; box-shadow: 0 0 0 2px #F97316; }
 .ot-none { margin: 10px 0 0; color: #6B7280; font-size: .8rem; }
 @media (max-width: 480px) {
   .ot-b { min-height: 44px; font-size: .86rem; }

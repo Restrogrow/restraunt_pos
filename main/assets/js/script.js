@@ -8564,7 +8564,14 @@ document.addEventListener("DOMContentLoaded", () => {
         const id = sel.value;
         const dineIn = !!id || listOpen;
         box.querySelectorAll('[data-ot]').forEach((b) => b.classList.toggle('on', (b.dataset.ot === 'in') === dineIn));
-        box.querySelectorAll('[data-ot-table]').forEach((b) => b.classList.toggle('on', b.dataset.otTable === id));
+        box.querySelectorAll('[data-ot-table]').forEach((b) => {
+          b.classList.toggle('on', b.dataset.otTable === id);
+          // a table with a tab already running, so nobody opens a second bill on it by mistake
+          const run = window.rgRunningBillForTable && window.rgRunningBillForTable(b.dataset.otTable);
+          b.classList.toggle('ot-busy', !!run);
+          if (run) b.title = 'Bill running: ' + run.order_number;
+          else if (/^Bill running/.test(b.title || '')) b.removeAttribute('title');
+        });
 
         const chosen = box.querySelector('.ot-chosen');
         const wrap = box.querySelector('.ot-wrap');
@@ -8594,10 +8601,25 @@ document.addEventListener("DOMContentLoaded", () => {
         document.body.classList.toggle('ot-choosing-on', !!listOpen);
       }
 
-      box.addEventListener('click', (e) => {
+      box.addEventListener('click', async (e) => {
         if (e.target.closest('[data-ot-open]')) { listOpen = true; paint(); return; }
         const t = e.target.closest('[data-ot-table]');
         if (t) {
+          // One table, one running tab - that is how a restaurant works, and the till did not know
+          // it. Picking a table that already had a bill silently opened a second one, and a guest
+          // ended up with two. With an empty till there is nothing to lose by offering the bill
+          // that is already there; with dishes in the cart the waiter is mid-order, so it waits.
+          const run = window.rgRunningBillForTable(t.dataset.otTable);
+          const cartNow = typeof posCart !== 'undefined' ? posCart : (window.posCart || []);
+          if (run && !cartNow.length && !window.posOpenBill) {
+            const label = (t.textContent || '').trim() || 'This table';
+            if (await askContinueRunningBill(run, label)) {
+              listOpen = false;
+              paint();
+              await window.resumeOpenBill(parseInt(run.id, 10));   // it sets the table itself
+              return;
+            }
+          }
           listOpen = false;                       // chosen: fold the list away again
           sel.value = t.dataset.otTable;
           sel.dispatchEvent(new Event('change'));
@@ -8618,6 +8640,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // a reset or a restored order settles the list too, so it never reopens on its own
       sel.addEventListener('change', () => { listOpen = false; paint(); });
+      document.addEventListener('rg-open-bills', paint);   // tabs opened or settled elsewhere
       paint();
     }
 
@@ -9045,18 +9068,27 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   
   // Update cart quantity
-  window.updatePOSCartQty = function(cartKey, change) {
+  window.updatePOSCartQty = async function(cartKey, change) {
     const item = posCart.find(item => (item.cartKey || item.id.toString()) === cartKey);
-    
-    if (item) {
-      item.quantity += change;
-      
-      if (item.quantity <= 0) {
-        posCart = posCart.filter(cartItem => (cartItem.cartKey || cartItem.id.toString()) !== cartKey);
-      }
-      
-      updatePOSCart();
+    if (!item) return;
+
+    // Taking down a dish the kitchen is already cooking takes it off the bill, so the guest never
+    // pays for food that was made and carried out. That is a real thing a waiter sometimes has to
+    // do - a plate goes back - but it should be a decision, not a side effect of tapping minus.
+    // The save records it on the bill and in the owner's activity log either way.
+    const sent = window.posSentQty ? window.posSentQty(cartKey) : 0;
+    if (change < 0 && sent > 0 && (item.quantity + change) < sent) {
+      const ok = await showSweetConfirm(
+        item.name + ' is already with the kitchen. Taking it off means it will not be charged, and the owner is told. Take it off?',
+        'Already in the kitchen');
+      if (!ok) return;
     }
+
+    item.quantity += change;
+    if (item.quantity <= 0) {
+      posCart = posCart.filter(cartItem => (cartItem.cartKey || cartItem.id.toString()) !== cartKey);
+    }
+    updatePOSCart();
   };
   
   // Update cart summary
@@ -9286,9 +9318,44 @@ document.addEventListener("DOMContentLoaded", () => {
     try { const a = await heldOrdersRequest('list_open_bills'); running = (a && a.success && a.orders) || []; } catch (e) {}
     window._rgOpenBills = {};
     running.forEach(o => { window._rgOpenBills[parseInt(o.id, 10)] = o; });
+    // the table picker lights up the tables that already have a tab running
+    document.dispatchEvent(new Event('rg-open-bills'));
     try { const b = await heldOrdersRequest('list_held'); held = (b && b.success && b.orders) || []; } catch (e) {}
     return { running, held };
   }
+
+  // Which running tab, if any, belongs to a table. A restaurant has one tab per table; the till
+  // did not know that, so picking a table that already had a bill quietly started a second one.
+  window.rgRunningBillForTable = function (tableId) {
+    const id = String(tableId || '');
+    if (!id) return null;
+    const all = window._rgOpenBills || {};
+    let best = null;
+    Object.keys(all).forEach(k => {
+      const o = all[k];
+      if (String(o.table_id || '') !== id) return;
+      if (!best || parseInt(o.id, 10) > parseInt(best.id, 10)) best = o;
+    });
+    return best;
+  };
+
+  // Asked in the words a waiter would use, because the wrong answer leaves a guest with two bills.
+  async function askContinueRunningBill(bill, tableLabel) {
+    const n = parseInt(bill.item_count, 10) || 0;
+    const money = typeof formatCurrency === 'function' ? formatCurrency(parseFloat(bill.total) || 0) : String(bill.total || '');
+    const text = tableLabel + ' already has a bill running: ' + bill.order_number + ' — ' +
+      n + (n === 1 ? ' item' : ' items') + ', ' + money + '. Add to that bill, or start a separate one?';
+    if (window.Swal) {
+      const r = await Swal.fire({
+        title: 'This table has a bill running', text, icon: 'question',
+        showCancelButton: true, confirmButtonColor: '#16a34a', cancelButtonColor: '#6b7280',
+        confirmButtonText: 'Add to that bill', cancelButtonText: 'Start a separate bill'
+      });
+      return r.isConfirmed;
+    }
+    return window.confirm(text + '\n\nOK = add to that bill. Cancel = start a separate one.');
+  }
+  window.askContinueRunningBill = askContinueRunningBill;
 
   async function refreshHeldCount() {
     const badge = document.getElementById('heldOrdersCount');
@@ -9447,9 +9514,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (sel) { sel.value = d.table_id ? String(d.table_id) : ''; sel.dispatchEvent(new Event("change")); }
     updateCartFn();
     // order matters: updatePOSCart resets the open bill when the cart is empty
-    window.posOpenBill = { id: d.order_id, number: d.order_number };
-    window.posMarkAllSent(cart);
-    window.posMarkDone(cart);          // and of that, what the kitchen has already finished
+    // rev = what this till was handed. Sent back on the next save so another device's dishes
+    // can never be silently overwritten (pos_operations.php, billItemsRev).
+    window.posOpenBill = { id: d.order_id, number: d.order_number, rev: d.bill_rev || '' };
+    window.posMarkSent(cart);          // what the kitchen was actually given, line by line
+    window.posMarkDone(cart);          // and of that, what it has already finished
     window._kotSentForCurrentOrder = true;
     updateCartFn();                    // draw it again: the marks above are what the labels read
     if (d.customer_id && window.rgPosCustomer && window.rgPosCustomer.load) window.rgPosCustomer.load(d.customer_id);
@@ -9483,7 +9552,8 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const last = cart[cart.length - 1];
       if (last.addons.length) last.cartKey += '_a' + last.addons.map(a => a.id).sort().join('-');
-      if (+it.done_qty > 0) last.doneQty = +it.done_qty;   // the kitchen has already sent this much out
+      if (+it.sent_qty > 0) last.sentQty = +it.sent_qty;   // this much of the line is on a kitchen ticket
+      if (+it.done_qty > 0) last.doneQty = +it.done_qty;   // and this much has already gone out
     });
   }
 
@@ -10013,6 +10083,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (window.posOpenBill) {   // already sent with KOT: settle that bill, and send the kitchen only what's new
       const delta = window.posKitchenDelta(cart);
       formData.append('openOrderId', window.posOpenBill.id);
+      if (window.posOpenBill.rev) formData.append('billRev', window.posOpenBill.rev);
       formData.append('kitchenItems', JSON.stringify(delta.items));
       if (delta.addons) formData.append('kitchenAddons', '1');
       if (delta.combos.length) formData.append('kitchenCombos', JSON.stringify(delta.combos));
@@ -10137,7 +10208,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     return { items, addons, combos };
   };
+  // After a KOT everything in the cart really is in the kitchen, so this is the honest answer there.
   window.posMarkAllSent = function (cart) { posSent = {}; cart.forEach(it => { posSent[it.cartKey || String(it.id)] = it.quantity; }); };
+  // Reopening a bill is different: some of it may never have been sent - a bill made with the Bill
+  // button has no ticket at all. Marking it all sent made KOT refuse to send food nobody was
+  // cooking, so this reads the per-line count the server got from the tickets themselves.
+  window.posMarkSent = function (cart) { posSent = {}; cart.forEach(it => { if (+it.sentQty > 0) posSent[it.cartKey || String(it.id)] = +it.sentQty; }); };
   window.posResetBill = function () { window.posOpenBill = null; posSent = {}; posDone = {}; window._kotSentForCurrentOrder = false; };
   window.posSentQty = function (key) { return posSent[key] || 0; };
   // Read back off the cart, the same way posMarkAllSent is - and for the same reason: drawing the
@@ -10176,7 +10252,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (delta.addons) formData.append('kitchenAddons', '1');
     if (payload.combos.length) formData.append('combos', JSON.stringify(payload.combos));
     if (delta.combos.length) formData.append('kitchenCombos', JSON.stringify(delta.combos));
-    if (window.posOpenBill) formData.append('openOrderId', window.posOpenBill.id);
+    if (window.posOpenBill) {
+      formData.append('openOrderId', window.posOpenBill.id);
+      if (window.posOpenBill.rev) formData.append('billRev', window.posOpenBill.rev);
+    }
     formData.append('subtotal', subtotal.toFixed(2));
     formData.append('tax', tax.toFixed(2));
     formData.append('total', total.toFixed(2));
@@ -10187,7 +10266,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const tableLabel = selectedTable && selectPosTable.selectedIndex >= 0 ? selectPosTable.options[selectPosTable.selectedIndex].text : 'Takeaway';
       const result = await window.rgPosSend('kot', formData, { total, tableLabel, cart: cart.slice() });
       if (!result.success) { showMsg(result.message || "Could not send to the kitchen.", "error"); if (/already paid or cancelled/.test(result.message || '')) { window.posResetBill(); updateCartFn(); } return; }
-      window.posOpenBill = { id: result.order_id, number: result.order_number };
+      window.posOpenBill = { id: result.order_id, number: result.order_number, rev: result.bill_rev || '' };
       window.posMarkAllSent(cart);
       window._kotSentForCurrentOrder = true;
       updateCartFn();
@@ -10248,7 +10327,10 @@ document.addEventListener("DOMContentLoaded", () => {
     formData.append('globalAddons', JSON.stringify(payload.globalAddons));
     formData.append('kitchenItems', '[]');   // nothing for the kitchen: this is the bill, not a ticket
     if (payload.combos.length) formData.append('combos', JSON.stringify(payload.combos));
-    if (window.posOpenBill) formData.append('openOrderId', window.posOpenBill.id);
+    if (window.posOpenBill) {
+      formData.append('openOrderId', window.posOpenBill.id);
+      if (window.posOpenBill.rev) formData.append('billRev', window.posOpenBill.rev);
+    }
     formData.append('subtotal', subtotal.toFixed(2));
     formData.append('tax', tax.toFixed(2));
     formData.append('total', total.toFixed(2));
@@ -10259,7 +10341,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const tableLabel = selectedTable && selectPosTable.selectedIndex >= 0 ? selectPosTable.options[selectPosTable.selectedIndex].text : 'Takeaway';
       const result = await window.rgPosSend('bill', formData, { total, tableLabel, cart: cart.slice() });
       if (!result.success) { showMsg(result.message || "Could not make the bill.", "error"); if (/already paid or cancelled/.test(result.message || '')) { window.posResetBill(); updateCartFn(); } return; }
-      window.posOpenBill = { id: result.order_id, number: result.order_number };
+      window.posOpenBill = { id: result.order_id, number: result.order_number, rev: result.bill_rev || '' };
       // posSent is deliberately left alone: the kitchen still has not been given these dishes, so
       // KOT afterwards sends them.
       updateCartFn();

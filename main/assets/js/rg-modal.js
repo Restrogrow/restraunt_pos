@@ -13,8 +13,52 @@
   var TONES = { default: ['help', 'orange'], danger: ['warning', 'red'], success: ['check_circle', 'green'], info: ['info', 'blue'], error: ['error', 'red'], warning: ['warning', 'amber'], question: ['help', 'orange'] };
   var open = [];
 
+  // The .rgm-* rules live in studio-ui.css, which only the owner's dashboard loads. Everywhere
+  // else - the waiter till, the manager till - every confirm and alert this file has ever shown
+  // came up as bare text stacked at the bottom of the page, below the fold, where a waiter being
+  // asked "this dish is already with the kitchen, take it off?" might not even see the question.
+  // Carried here and added when the page has not got them, the same way ensurePayCss does below.
+  function ensureModalCss() {
+    if (document.getElementById('rgModalCss')) return;
+    var probe = document.createElement('div');
+    probe.className = 'rgm-ov';
+    probe.style.cssText = '';
+    document.body.appendChild(probe);
+    var styled = getComputedStyle(probe).position === 'fixed';
+    probe.remove();
+    if (styled) return;
+    var s = document.createElement('style');
+    s.id = 'rgModalCss';
+    s.textContent =
+      '.rgm-ov{position:fixed;inset:0;z-index:20000;display:grid;place-items:center;padding:16px;background:rgba(17,17,17,.45);opacity:0;transition:opacity .18s}' +
+      '.rgm-ov.show{opacity:1}' +
+      '.rgm{position:relative;width:100%;max-width:440px;max-height:90vh;overflow-y:auto;padding:26px 24px 20px;border-radius:22px;background:#fff;box-shadow:0 30px 70px -24px rgba(17,17,17,.5);text-align:center;transform:translateY(10px) scale(.97);transition:transform .2s;font-family:inherit}' +
+      '.rgm-ov.show .rgm{transform:none}' +
+      '.rgm-x{position:absolute;top:12px;right:12px;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:#9ca3af;cursor:pointer}' +
+      '.rgm-x:hover{background:#f3f4f6;color:#111}' +
+      '.rgm-ic{width:56px;height:56px;margin:0 auto 12px;display:grid;place-items:center;border-radius:18px}' +
+      '.rgm-ic .material-symbols-rounded{font-size:30px}' +
+      '.rgm-ic.t-orange{background:#fff7ed;color:#f97316;box-shadow:0 0 0 6px #fffbf5}' +
+      '.rgm-ic.t-red{background:#fef2f2;color:#dc2626;box-shadow:0 0 0 6px #fff8f8}' +
+      '.rgm-ic.t-green{background:#f0fdf4;color:#16a34a;box-shadow:0 0 0 6px #f7fef9}' +
+      '.rgm-ic.t-blue{background:#eff6ff;color:#2563eb;box-shadow:0 0 0 6px #f7faff}' +
+      '.rgm-ic.t-amber{background:#fffbeb;color:#d97706;box-shadow:0 0 0 6px #fffdf5}' +
+      '.rgm h3{margin:0 0 6px;color:#111;font-size:1.2rem;font-weight:800}' +
+      '.rgm-text{margin:0 auto 4px;max-width:340px;color:#4b5563;font-size:.92rem;line-height:1.5;white-space:pre-line}' +
+      '.rgm-err{margin-top:12px;padding:9px 12px;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:.84rem;font-weight:600}' +
+      '.rgm-foot{display:flex;gap:10px;margin-top:20px}' +
+      '.rgm-btn{flex:1;height:46px;border:0;border-radius:13px;font:inherit;font-size:.94rem;font-weight:800;cursor:pointer}' +
+      '.rgm-cancel{background:#f3f4f6;color:#374151}.rgm-cancel:hover{background:#e5e7eb}' +
+      '.rgm-ok.t-orange{background:#f97316;color:#fff;box-shadow:0 10px 20px -12px rgba(249,115,22,.9)}.rgm-ok.t-orange:hover{background:#ea580c}' +
+      '.rgm-ok.t-red{background:#dc2626;color:#fff;box-shadow:0 10px 20px -12px rgba(220,38,38,.8)}.rgm-ok.t-red:hover{background:#b91c1c}' +
+      '.rgm-btn:disabled{opacity:.65;cursor:default}' +
+      '.rgm-btn .loading-spinner{width:14px;height:14px;margin-right:6px;vertical-align:-2px}';
+    document.head.appendChild(s);
+  }
+
   window.rgModal = function (o) {
     o = o || {};
+    ensureModalCss();
     return new Promise(function (resolve) {
       var tone = TONES[o.tone] ? o.tone : 'default';
       var ov = document.createElement('div');

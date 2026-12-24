@@ -827,6 +827,14 @@ function handleCreateKOT($conn, $restaurant_id) {
                 AND order_status NOT IN ('Cancelled','Rejected') AND deleted_at IS NULL AND notes LIKE '%[POS open bill]%' FOR UPDATE");
             $oo->execute([$openOrderId, $restaurant_id]);
             $openOrder = $oo->fetch(PDO::FETCH_ASSOC) ?: null;
+            // somebody else changed this bill while it sat on this screen
+            $clientRev = isset($_POST['billRev']) ? (string)$_POST['billRev'] : '';
+            if ($openOrder && $clientRev !== '' && billItemsRev($conn, $openOrderId) !== $clientRev) {
+                $conn->rollBack();
+                echo json_encode(['success' => false, 'stale_bill' => true,
+                    'message' => 'This bill was changed on another device. Open it again from Open bills so nothing is lost.'], JSON_UNESCAPED_UNICODE);
+                return;
+            }
             if (!$openOrder) {
                 $conn->rollBack();
                 echo json_encode(['success' => false, 'message' => 'This bill was already paid or cancelled in Orders. Clear the cart and start again.'], JSON_UNESCAPED_UNICODE);
@@ -914,10 +922,20 @@ function handleCreateKOT($conn, $restaurant_id) {
         $billPaymentStatus = $isPaidUpFront ? $posPaymentStatus : 'Pending';
         $billMethod = $isPaidUpFront ? $paymentMethod : 'Due';
         $kotTag = trim(($kotNumber ? "[KOT: " . $kotNumber . "]" : '') . ($botNumber ? " [BOT: " . $botNumber . "]" : ''));
+        $voided = [];   // dishes the kitchen cooked that this save takes off the bill
         if ($openOrder) {
             $orderId = (int)$openOrder['id'];
             $orderNumber = $openOrder['order_number'];
             $orderNotes = trim(preg_replace('/\[POS open bill\]\s*/', '', (string)$openOrder['notes']) . "\n" . $kotNotes . "\n" . $kotTag);
+            // A dish the kitchen cooked that is no longer on the bill is a void, not an edit. It
+            // is allowed - plates do get sent back - but it goes on the bill's own notes and into
+            // the owner's activity log, because otherwise food leaves the kitchen and nothing
+            // anywhere says who took it off the bill.
+            $voided = billVoidedTicketedLines($conn, $openOrderId, $cartItems);
+            if ($voided) {
+                $bits = array_map(fn($v) => $v['name'] . ' x' . rtrim(rtrim(number_format($v['qty'], 2), '0'), '.'), $voided);
+                $orderNotes = trim($orderNotes . "\n[Taken off after the kitchen had it: " . implode(', ', $bits) . "]");
+            }
             if (!$isPaidUpFront) $orderNotes = trim($orderNotes . "\n[POS open bill]");
             $conn->prepare("UPDATE orders SET table_id = ?, customer_name = ?, customer_phone = ?, customer_email = ?, customer_address = ?, order_type = ?, payment_method = ?, payment_status = ?,
                     subtotal = ?, tax = ?, total = ?, notes = ? WHERE id = ?")
@@ -1080,6 +1098,7 @@ function handleCreateKOT($conn, $restaurant_id) {
             'order_id' => $orderId,
             'order_number' => $orderNumber,
             'open_bill' => !$isPaidUpFront,
+            'bill_rev' => billItemsRev($conn, (int)$orderId),   // what this till now holds
         ];
         // the bill number that counts up per restaurant (config/bill_numbers.php)
         require_once __DIR__ . '/../config/bill_numbers.php';
@@ -1090,13 +1109,17 @@ function handleCreateKOT($conn, $restaurant_id) {
         $resp['bill_date_bs'] = $lbl['date_bs'];
         $resp['service_charge'] = $billCalc['service_charge'];
         // owner's activity log: discounts given at the POS, and bills made offline
-        if ($discountAmount > 0 || $manualDiscount > 0 || $loyaltyPoints > 0 || $posRef !== '') try {
+        if ($discountAmount > 0 || $manualDiscount > 0 || $loyaltyPoints > 0 || $posRef !== '' || $voided) try {
             require_once __DIR__ . '/../config/activity_log.php';
             $bits = [];
             if ($discountAmount > 0) $bits[] = 'reward ' . $couponCode . ' (' . number_format($discountAmount, 2) . ' off)';
             if ($manualDiscount > 0) $bits[] = 'manual discount ' . ($manualDiscountType === 'percent' ? rtrim(rtrim(number_format($manualDiscountValue, 2), '0'), '.') . '%' : '') . ' (' . number_format($manualDiscount, 2) . ' off)';
             if ($loyaltyPoints > 0) $bits[] = $loyaltyPoints . ' points (' . number_format((float)($loyaltyDiscount ?? 0), 2) . ' off)';
             if ($bits) logActivity($conn, $restaurant_id, 'pos.discount', 'Bill ' . $orderNumber . ': ' . implode(', ', $bits), array_filter(['coupon' => $couponCode, 'coupon_off' => $discountAmount, 'manual_discount' => $manualDiscount, 'points' => $loyaltyPoints, 'total' => $total]), 'order', $orderId);
+            if ($voided) logActivity($conn, $restaurant_id, 'pos.void',
+                'Bill ' . $orderNumber . ': taken off the bill after the kitchen had it - ' .
+                implode(', ', array_map(fn($v) => $v['name'] . ' x' . rtrim(rtrim(number_format($v['qty'], 2), '0'), '.'), $voided)),
+                ['items' => $voided, 'total' => $total], 'order', $orderId);
             if ($posRef !== '' && !$openOrder) logActivity($conn, $restaurant_id, 'pos.offline', 'Bill ' . $orderNumber . ' made offline' . ($offlineAt ? ' at ' . date('j M, g:i a', strtotime($offlineAt)) : '') . ', synced now', ['total' => $total], 'order', $orderId);
         } catch (Throwable $e) { error_log('handleCreateKOT activity log: ' . $e->getMessage()); }
         if ($posRef !== '') {
@@ -1152,6 +1175,70 @@ function openBillRow($conn, $restaurant_id, $orderId, $forUpdate = false) {
           AND order_status NOT IN ('Cancelled','Rejected') AND deleted_at IS NULL" . ($forUpdate ? " FOR UPDATE" : ""));
     $stmt->execute([$orderId, $restaurant_id]);
     return $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+// What a bill's lines look like right now, short enough to hand to the till and back.
+//
+// Two tills can have the same running bill on screen, and saving rewrites the bill's lines from
+// whatever is in that cart. So the second one to press KOT or Pay used to delete the first one's
+// dishes without a word - food cooked, eaten, and off the bill. The till sends back the fingerprint
+// it was given when the bill was opened; if the lines have moved since, the save is refused and the
+// waiter is told to open the bill again rather than quietly overwrite somebody.
+function billItemsRev($conn, $orderId): string
+{
+    try {
+        $st = $conn->prepare("SELECT COUNT(*) n, COALESCE(SUM(quantity), 0) q, COALESCE(SUM(total_price), 0) m FROM order_items WHERE order_id = ?");
+        $st->execute([(int)$orderId]);
+        $r = $st->fetch(PDO::FETCH_ASSOC) ?: ['n' => 0, 'q' => 0, 'm' => 0];
+        return $r['n'] . '-' . (float)$r['q'] . '-' . number_format((float)$r['m'], 2, '.', '');
+    } catch (Throwable $e) {
+        return '';   // can't tell: never block a sale over it
+    }
+}
+
+// Dishes the kitchen was told to cook that are no longer on the bill.
+//
+// Saving an open bill rewrites its lines from the cart, so taking a dish off the cart takes it off
+// the bill - even a dish the kitchen already cooked and sent out. That is a dish made, eaten and
+// never charged for, and it happened without a word anywhere. Every real till treats this as a
+// void: it is allowed, but it is recorded, because the owner has to be able to see it.
+//
+// Combos are left out on purpose: their lines are not order_items, so there is nothing here to
+// compare them against, and a wrong accusation is worse than a missing one.
+function billVoidedTicketedLines($conn, $orderId, array $cartItems): array
+{
+    $key = function ($id, $name) {
+        return ((int)$id > 0) ? 'id:' . (int)$id : 'nm:' . mb_strtolower(trim((string)$name));
+    };
+    try {
+        $st = $conn->prepare("SELECT ki.menu_item_id, ki.item_name, COALESCE(SUM(ki.quantity), 0) q
+            FROM kot_items ki JOIN kot k ON k.id = ki.kot_id
+            WHERE k.order_id = ? AND k.kot_status <> 'Cancelled' AND ki.addon_name IS NULL
+            GROUP BY ki.menu_item_id, ki.item_name");
+        $st->execute([(int)$orderId]);
+        $ticketed = [];
+        $label = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $k = $key($r['menu_item_id'], $r['item_name']);
+            $ticketed[$k] = ($ticketed[$k] ?? 0) + (float)$r['q'];
+            $label[$k] = (string)$r['item_name'];
+        }
+    } catch (Throwable $e) {
+        return [];   // can't tell: never block a sale over it
+    }
+    if (!$ticketed) return [];
+
+    $keeping = [];
+    foreach ($cartItems as $ci) {
+        $k = $key($ci['id'] ?? 0, $ci['name'] ?? '');
+        $keeping[$k] = ($keeping[$k] ?? 0) + (float)($ci['quantity'] ?? 0);
+    }
+    $gone = [];
+    foreach ($ticketed as $k => $q) {
+        $short = $q - ($keeping[$k] ?? 0);
+        if ($short > 0.0001) $gone[] = ['name' => $label[$k], 'qty' => $short];
+    }
+    return $gone;
 }
 
 function handleListOpenBills($conn, $restaurant_id) {
@@ -1212,32 +1299,47 @@ function handleResumeOpenBill($conn, $restaurant_id) {
     $st->execute([$orderId]);
     $items = array_map(function ($r) { $r['addons'] = $r['addons'] ? (json_decode($r['addons'], true) ?: []) : []; return $r; }, $st->fetchAll(PDO::FETCH_ASSOC));
 
-    // How much of each line the kitchen has already finished, so the cart can say so instead of
-    // leaving every line reading "In kitchen" long after the food went out. Counted off the
-    // completed tickets; anything still cooking is deliberately not counted as done.
-    $doneBy = [];
-    try {
-        $dq = $conn->prepare("SELECT ki.menu_item_id, ki.item_name, COALESCE(SUM(ki.quantity), 0) AS q
-            FROM kot_items ki JOIN kot k ON k.id = ki.kot_id
-            WHERE k.order_id = ? AND k.kot_status = 'Completed'
-            GROUP BY ki.menu_item_id, ki.item_name");
-        $dq->execute([$orderId]);
-        foreach ($dq->fetchAll(PDO::FETCH_ASSOC) as $d) {
-            $key = ($d['menu_item_id'] !== null && $d['menu_item_id'] !== '') ? 'id:' . (int)$d['menu_item_id'] : 'nm:' . mb_strtolower(trim((string)$d['item_name']));
-            $doneBy[$key] = (float)$d['q'];
-        }
-    } catch (Throwable $e) { $doneBy = []; }
+    // What the kitchen actually has of this bill, line by line. Two counts, and the difference
+    // between them matters:
+    //   sent_qty  on a ticket that was not cancelled - the kitchen has been told about it
+    //   done_qty  on a ticket marked Completed - the food has gone out
+    // The till used to assume a reopened bill was entirely in the kitchen. For a bill made with
+    // the Bill button that is simply false - no ticket was ever written - and KOT then refused to
+    // send it ("already in the kitchen") while the guest waited for food nobody was cooking. The
+    // kitchen is asked rather than assumed.
+    $countBy = function (string $statusSql) use ($conn, $orderId): array {
+        $out = [];
+        try {
+            $q = $conn->prepare("SELECT ki.menu_item_id, ki.item_name, COALESCE(SUM(ki.quantity), 0) AS q
+                FROM kot_items ki JOIN kot k ON k.id = ki.kot_id
+                WHERE k.order_id = ? AND $statusSql
+                GROUP BY ki.menu_item_id, ki.item_name");
+            $q->execute([$orderId]);
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $d) {
+                $key = ($d['menu_item_id'] !== null && $d['menu_item_id'] !== '') ? 'id:' . (int)$d['menu_item_id'] : 'nm:' . mb_strtolower(trim((string)$d['item_name']));
+                $out[$key] = (float)$d['q'];
+            }
+        } catch (Throwable $e) { return []; }
+        return $out;
+    };
+    $sentBy = $countBy("k.kot_status <> 'Cancelled'");
+    $doneBy = $countBy("k.kot_status = 'Completed'");
     foreach ($items as &$itD) {
         $key = ($itD['menu_item_id'] !== null && $itD['menu_item_id'] !== '') ? 'id:' . (int)$itD['menu_item_id'] : 'nm:' . mb_strtolower(trim((string)$itD['item_name']));
-        $take = min((float)$itD['quantity'], $doneBy[$key] ?? 0);
-        $itD['done_qty'] = $take;
-        if ($take > 0) { $doneBy[$key] -= $take; }   // two lines of the same dish share the finished count
+        // two lines of the same dish share the counts, so each takes its share and leaves the rest
+        $sent = min((float)$itD['quantity'], $sentBy[$key] ?? 0);
+        $done = min($sent, $doneBy[$key] ?? 0);
+        $itD['sent_qty'] = $sent;
+        $itD['done_qty'] = $done;
+        if ($sent > 0) { $sentBy[$key] -= $sent; }
+        if ($done > 0) { $doneBy[$key] -= $done; }
     }
     unset($itD);
     $hc = $conn->prepare("SELECT c.id FROM orders o JOIN customers c ON c.restaurant_id = o.restaurant_id AND c.phone = o.customer_phone WHERE o.id = ? AND o.customer_phone <> '' LIMIT 1");
     $hc->execute([$orderId]);
     $custId = $hc->fetchColumn() ?: null;
-    echo json_encode(['success' => true, 'order_id' => (int)$bill['id'], 'order_number' => $bill['order_number'],
+    echo json_encode(['success' => true, 'bill_rev' => billItemsRev($conn, (int)$bill['id']),
+        'order_id' => (int)$bill['id'], 'order_number' => $bill['order_number'],
         'table_id' => $bill['table_id'], 'items' => $items, 'customer_id' => $custId ? (int)$custId : null], JSON_UNESCAPED_UNICODE);
 }
 
