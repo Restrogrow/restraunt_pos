@@ -11858,6 +11858,32 @@ window.savePrinterSettingsForm = function (quiet) {
 
 /** A sample bill on printer n, using whatever is on screen right now, saved or not. */
 window.testPrintPrinter = async function (n) {
+  // Anything that throws in here used to leave the screen exactly as it was: the button is wired
+  // up with onclick="testPrintPrinter(1)", which drops the promise, so a failure became an
+  // unhandled rejection in the console and nothing at all for the person standing at the till.
+  // "I pressed Test print and nothing happened" is the worst possible answer from a printer page.
+  try {
+    return await rgTestPrintPrinter(n);
+  } catch (e) {
+    var sm = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
+    var why = (e && e.message) ? e.message : 'no reason given';
+    sm('Test print could not even start: ' + why + '. Check Settings > Printer > Printer log.', 'error');
+    // straight onto Settings > Printer > Printer log (direct-printer.js owns the element and keeps
+    // its own buffer private, so this appends rather than going through it)
+    try {
+      var logEl = document.getElementById('printerLog');
+      if (logEl) {
+        var line = new Date().toTimeString().slice(0, 8) + '  printer ' + n + ': test print failed before sending - ' + why;
+        logEl.textContent = (logEl.textContent && logEl.textContent.indexOf('Nothing yet') === -1 ? logEl.textContent + '\n' : '') + line;
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    } catch (ignored) {}
+    console.error('[printer] test print failed before sending', e);
+    return false;
+  }
+};
+
+async function rgTestPrintPrinter(n) {
   var showMsg = typeof showMessage !== 'undefined' ? showMessage : (window.showNotification || alert);
   window.savePrinterSettingsForm(true);
   var p = window.getPrinterN(n);
@@ -11902,7 +11928,7 @@ window.testPrintPrinter = async function (n) {
   }
   window.paintPrinterCard(n);
   window.paintPrinterStatus();
-};
+}
 
 /** The old header button and anything else that called it: printer 1's test. */
 window.testPrintReceipt = function () { return window.testPrintPrinter(1); };
