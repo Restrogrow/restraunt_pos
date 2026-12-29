@@ -14,8 +14,16 @@
 //   type             'bill' (default) | 'kot'
 //   title            modal heading, e.g. 'Bill Preview' (not printed)
 //   restaurantName, restaurantAddress, restaurantPhone
+//   restaurantEmail                 override; by default the email is printed only when the
+//                                   restaurant turned it on in Settings > Bill
 //   businessIdLabel, businessIdNo   printed only when businessIdNo is set
 //                                   (callers pass null when show_business_id is off)
+//
+// Settings > Bill (admin/get_session.php `bill` -> main/config/bill_display.php) decides the rest
+// of the header and the closing line, so the app prints the same slip as the website rather than
+// its own: the email and the online-menu link appear only when switched on, the logo can be left
+// off, and the foot of the bill carries the restaurant's own words. Nothing to pass in - it comes
+// off the signed-in session. A till on an old session just gets the previous behaviour.
 //   restaurantLogoUrl              override for the logo (default: restaurant logo)
 //   paymentQrUrl                   override for "Scan to Pay" (default: the
 //                                   restaurant's payment QR when it has one; null hides it)
@@ -164,10 +172,12 @@ function ymd(value) {
 function Header({ info, phoneLabel, rule }) {
   return (
     <View style={[styles.header, rule === 'double' ? null : styles.headerSolid]}>
-      <RemoteImage uri={info.logoUri} style={styles.logo} />
+      {info.showLogo === false ? null : <RemoteImage uri={info.logoUri} style={styles.logo} />}
       <Text style={styles.restaurantName}>{String(info.name || 'Restaurant').toUpperCase()}</Text>
       {info.address ? <Text style={styles.details}>{info.address}</Text> : null}
       {info.phone ? <Text style={styles.details}>{phoneLabel} {info.phone}</Text> : null}
+      {info.email ? <Text style={styles.details}>Email: {info.email}</Text> : null}
+      {info.website ? <Text style={styles.details}>Website Menu: {info.website}</Text> : null}
       {rule === 'double' ? <DoubleRule color={INK} /> : null}
     </View>
   );
@@ -287,7 +297,7 @@ function Bill({ data, info }) {
 
       <View style={styles.footer}>
         <Dashes />
-        <Text style={styles.footerText}>Thank you for visiting</Text>
+        <Text style={styles.footerText}>{info.footerNote || 'Thank You! Visit Again!'}</Text>
         <Text style={styles.powered}>Powered by Restro Grow</Text>
       </View>
     </>
@@ -359,6 +369,7 @@ export default function Receipt({ data, paperWidth = '58' }) {
   }
   if (!data) return null;
   const uid = user?.user_id || user?.id;
+  const bill = user?.bill || {};
   const info = {
     name: data.restaurantName || user?.restaurant_name,
     address: data.restaurantAddress ?? user?.address,
@@ -368,6 +379,13 @@ export default function Receipt({ data, paperWidth = '58' }) {
       ? data.businessIdNo
       : (String(user?.show_business_id) === '1' || user?.show_business_id === true ? user?.business_id_no : null),
     taxName: user?.tax_name,
+    // Settings > Bill, straight off the session (admin/get_session.php `bill`, which asks the same
+    // config/bill_display.php the website's printed bill does). A till that has not refreshed its
+    // session yet simply gets the old behaviour: no email, no link, logo on, standard closing line.
+    email: bill.show_email ? (data.restaurantEmail ?? bill.email ?? '') : '',
+    website: bill.show_website ? (bill.website || '') : '',
+    showLogo: bill.show_logo !== false,
+    footerNote: String(bill.footer_note || '').trim(),
     logoUri: data.restaurantLogoUrl !== undefined ? data.restaurantLogoUrl : restaurantLogoUrl(user),
     qrUri: data.paymentQrUrl !== undefined
       ? data.paymentQrUrl

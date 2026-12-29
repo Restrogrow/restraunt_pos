@@ -241,6 +241,15 @@ try {
             ? $row['business_id_label']
             : defaultBusinessIdLabel($row['country'] ?? null),
         'business_id_no' => $row['business_id_no'] ?? null,
+        // What the printed bill says beyond the numbers: whether the email, the online-menu link
+        // and the logo go on it, and the line at the foot (Settings > Bill). The app's receipt
+        // reads this so it prints the same slip as the website, which asks the same helper.
+        // Keyed by restaurant_id on purpose - for a staff login `id` is the staff row's own id
+        // and belongs to a different table (see the owner_user_id note above).
+        'bill' => (function () use ($conn) {
+            require_once __DIR__ . '/../config/bill_display.php';
+            return billDisplay($conn, (string)($_SESSION['restaurant_id'] ?? ''));
+        })(),
         'minimum_order_value' => $row['minimum_order_value'] ?? 0,
         'packaging_charge' => $row['packaging_charge'] ?? 0,
         'delivery_radius_km' => $row['delivery_radius_km'] ?? 0,
