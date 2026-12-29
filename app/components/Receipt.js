@@ -169,15 +169,18 @@ function ymd(value) {
 }
 
 // The restaurant header: logo, NAME, address, phone (website .header)
-function Header({ info, phoneLabel, rule }) {
+// `billLines` is on for the customer's bill only. A kitchen ticket keeps the logo whatever
+// Settings > Bill says and never carries the email or the menu link - it is for the cook, and
+// the website's KOT does not print them either.
+function Header({ info, phoneLabel, rule, billLines }) {
   return (
     <View style={[styles.header, rule === 'double' ? null : styles.headerSolid]}>
-      {info.showLogo === false ? null : <RemoteImage uri={info.logoUri} style={styles.logo} />}
+      {billLines && info.showLogo === false ? null : <RemoteImage uri={info.logoUri} style={styles.logo} />}
       <Text style={styles.restaurantName}>{String(info.name || 'Restaurant').toUpperCase()}</Text>
       {info.address ? <Text style={styles.details}>{info.address}</Text> : null}
       {info.phone ? <Text style={styles.details}>{phoneLabel} {info.phone}</Text> : null}
-      {info.email ? <Text style={styles.details}>Email: {info.email}</Text> : null}
-      {info.website ? <Text style={styles.details}>Website Menu: {info.website}</Text> : null}
+      {billLines && info.email ? <Text style={styles.details}>Email: {info.email}</Text> : null}
+      {billLines && info.website ? <Text style={styles.details}>Website Menu: {info.website}</Text> : null}
       {rule === 'double' ? <DoubleRule color={INK} /> : null}
     </View>
   );
@@ -215,7 +218,7 @@ function Bill({ data, info }) {
 
   return (
     <>
-      <Header info={info} phoneLabel="Mob:" />
+      <Header info={info} phoneLabel="Mob:" billLines />
 
       <View style={styles.meta}>
         <Line label={t.tableName ? 'DineIn' : 'Order'} value={t.text} />
