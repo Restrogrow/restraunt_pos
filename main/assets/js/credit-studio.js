@@ -80,8 +80,13 @@
       }).join('') + '</div>';
 
     if (!S.data.accounts.length) {
+      // Knowing the rule is not the same as being able to follow it: until the till actually offers
+      // a payment method by that name there is no way to put a bill on an account, which is why
+      // every restaurant had this page and not one account on it. The button makes the method.
       html += '<div class="cr-empty">' + (S.filter === 'owing' ? 'Nobody owes anything right now.' : 'No accounts here.') +
-        '<div class="cr-hint" style="margin-top:8px">A bill settled with a payment method called Credit (or Udhaar / Khata) lands on the customer’s account by itself, using the phone number on the bill.</div></div>';
+        '<div class="cr-hint" style="margin-top:8px">A bill settled with a payment method called Credit (or Udhaar / Khata) lands on the customer’s account by itself, using the phone number on the bill. An account opens the first time someone is billed that way.</div>' +
+        '<div style="margin-top:12px"><button class="cr-b primary" data-cr="enable-till">Add “Credit (Udhaar)” to the till</button></div>' +
+        '<div class="cr-hint" id="crTillMsg" style="margin-top:8px"></div></div>';
     } else {
       html += '<div class="cr-list">' + S.data.accounts.map(function (a) {
         return '<div class="cr-acc" data-cr-open="' + a.id + '">' +
@@ -262,7 +267,43 @@
     if (e.target.closest('#crAddBtn')) { if (S.data && S.data.can_edit) editAccount(null); return; }
     var hit = e.target.closest('[data-cr]');
     if (hit && hit.getAttribute('data-cr') === 'reload') load();
+    if (hit && hit.getAttribute('data-cr') === 'enable-till') enableAtTill(hit);
   });
+
+  // Adds the payment method the till needs, through the same endpoint Settings > Payments uses, so
+  // it shows up in the POS and in reports like any other. The name matters: config/credit_ledger.php
+  // only treats a bill as credit when the method is one it recognises, and this is one of them.
+  function enableAtTill(btn) {
+    var msg = $('crTillMsg');
+    var say = function (t) { if (msg) msg.textContent = t; };
+    btn.disabled = true;
+    say('Adding\u2026');
+    var body = new FormData();
+    body.append('action', 'create');
+    body.append('method_name', 'Credit (Udhaar)');
+    body.append('emoji', '\uD83D\uDCD2');
+    fetch('../api/save_payment_method.php', { method: 'POST', credentials: 'same-origin', body: body })
+      .then(function (r) { return r.json().catch(function () { return { success: false, message: r.status === 403 ? 'permission' : 'Could not add it.' }; }); })
+      .then(function (d) {
+        if (d && d.success) {
+          say('Done. \u201cCredit (Udhaar)\u201d is now one of the payment methods at the till. Settle a bill with it and the account opens by itself.');
+          btn.remove();
+          return;
+        }
+        var m = String((d && d.message) || '');
+        if (/already exists/i.test(m)) {
+          say('It is already there \u2014 pick \u201cCredit (Udhaar)\u201d when you settle a bill. The customer\u2019s phone number must be on the bill.');
+          btn.remove();
+        } else if (m === 'permission' || /permission|not allowed|authoris|authoriz/i.test(m)) {
+          say('You cannot change payment methods. Ask the owner to add one called Credit (Udhaar) in Settings \u203a Payments.');
+          btn.disabled = false;
+        } else {
+          say(m || 'Could not add it. Try again, or add it yourself in Settings \u203a Payments.');
+          btn.disabled = false;
+        }
+      })
+      .catch(function () { say('Could not reach the server. Try again.'); btn.disabled = false; });
+  }
 
   window.RGCredit = { load: load };
 })();

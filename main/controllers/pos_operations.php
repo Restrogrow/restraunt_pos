@@ -582,6 +582,27 @@ function handleCreateKOT($conn, $restaurant_id) {
         return;
     }
 
+    // Credit (udhaar) is found by the customer's phone number and nothing else
+    // (config/credit_ledger.php clFindOrMake). Without one the bill was still marked Paid while
+    // nothing at all was written to the account: the day's takings counted money that had not
+    // come in, and there was no record of who owed it. Refuse here, before anything is saved.
+    if ($isPaidUpFront) {
+        require_once __DIR__ . '/../config/credit_ledger.php';
+        $onCredit = clIsCreditMethod($paymentMethod);
+        if (!$onCredit) {   // a split bill: part cash, part on the account
+            $rawSplit = json_decode((string)($_POST['paySplit'] ?? ''), true);
+            if (is_array($rawSplit)) {
+                foreach ($rawSplit as $mName => $mAmt) {
+                    if (is_string($mName) && is_numeric($mAmt) && (float)$mAmt > 0 && clIsCreditMethod(trim($mName))) { $onCredit = true; break; }
+                }
+            }
+        }
+        if ($onCredit && strlen(clPhone($customerPhone)) < 6) {
+            echo json_encode(['success' => false, 'message' => "A bill on credit needs the customer's phone number - that is how the account is found. Add the customer to this bill, or take the payment another way."], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+    }
+
     // Combos (Offers > Combos & Deals): [{id, quantity, picks}], priced here from the database
     $combosIn = json_decode((string)($_POST['combos'] ?? '[]'), true);
     $combosIn = is_array($combosIn) ? array_slice($combosIn, 0, 20) : [];
@@ -724,6 +745,8 @@ function handleCreateKOT($conn, $restaurant_id) {
 
     $walletPaid = 0.0;
     $cashMethod = $paymentMethod;
+    $creditOnAccount = 0.0;   // how much of this bill goes on the customer's credit account
+    $creditLabel = '';        // the method name it was taken under ("Credit", "Khata", ...)
     if ($walletRequested > 0) {
         $wset = getWalletSettings($conn, $restaurant_id);
         $walletPaid = round(min($walletRequested, loyaltyWalletBalance($conn, $restaurant_id, $customerPhone), $total), 2);
@@ -993,10 +1016,17 @@ function handleCreateKOT($conn, $restaurant_id) {
             // divides the amount already worked out here; if it doesn't add up to that, it is ignored and
             // the bill is saved the old way — the client can never change what was charged.
             $split = posPaymentSplit($_POST['paySplit'] ?? null, $restPaid);
+            // What goes on the customer's account is read off the payment rows as they are written,
+            // so the ledger charge and the Credit payment row can never disagree. A split bill puts
+            // only its credit part there; the cash part is cash.
             if ($split) {
-                foreach ($split as $method => $part) $payStmt->execute([$restaurant_id, $orderId, $part, $method]);
+                foreach ($split as $method => $part) {
+                    $payStmt->execute([$restaurant_id, $orderId, $part, $method]);
+                    if (clIsCreditMethod($method)) { $creditOnAccount = round($creditOnAccount + $part, 2); $creditLabel = $method; }
+                }
             } elseif ($restPaid > 0 || $walletPaid <= 0) {
                 $payStmt->execute([$restaurant_id, $orderId, max(0, $restPaid), $cashMethod]);
+                if (clIsCreditMethod($cashMethod)) { $creditOnAccount = max(0, round($restPaid, 2)); $creditLabel = $cashMethod; }
             }
 
             // coupon + the cashier's manual discount both land in discount_amount (the
@@ -1028,11 +1058,12 @@ function handleCreateKOT($conn, $restaurant_id) {
             ], $discountBy);
         }
 
-        // A bill settled "on the account" becomes a charge on the customer's credit account
-        // (config/credit_ledger.php). No phone on the bill = nothing happens and it stays due.
-        if ($isPaidUpFront && clIsCreditMethod($billMethod)) {
-            require_once __DIR__ . '/../config/credit_ledger.php';
-            clOnPosBill($conn, (string)$restaurant_id, (int)$orderId, (string)$billMethod, (float)$total,
+        // What was put "on the account" becomes a charge on the customer's credit account
+        // (config/credit_ledger.php). The amount is the credit part of the bill worked out above,
+        // not the bill total - on a split bill the rest really was paid. A bill can no longer get
+        // this far without a phone number: the check is up with the other validation.
+        if ($isPaidUpFront && $creditOnAccount > 0) {
+            clOnPosBill($conn, (string)$restaurant_id, (int)$orderId, (string)$creditLabel, (float)$creditOnAccount,
                         (string)$customerName, (string)$customerPhone, $discountBy);
         }
 
