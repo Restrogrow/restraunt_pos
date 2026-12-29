@@ -23,6 +23,9 @@ const APP_SETTING_FIELDS = [
     'guest_checkout_enabled' => 'bool',
     'kot_flow' => 'kotflow',
     'pos_after_kot' => 'posafterkot',
+    // what the printed bill shows (config/bill_display.php)
+    'bill_show_email' => 'bool', 'bill_show_website' => 'bool', 'bill_show_logo' => 'bool',
+    'bill_footer_note' => 'shorttext',
 ];
 
 function appSettingValue(string $field, string $type, $raw) {
@@ -35,6 +38,9 @@ function appSettingValue(string $field, string $type, $raw) {
         case 'posafterkot':
             // what the till does with the cart once a ticket has gone (config/pos_cart_rules.php)
             return $v === 'clear' ? 'clear' : 'keep';
+        case 'shorttext':
+            // one line at the foot of a receipt: no newlines, and short enough for a 58mm roll
+            return mb_substr(trim(preg_replace('/\s+/u', ' ', (string)$v)), 0, 120);
         case 'bool':
             return in_array((string)$v, ['1', 'true', 'on'], true) ? 1 : 0;
         case 'money':

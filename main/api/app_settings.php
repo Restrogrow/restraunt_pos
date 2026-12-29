@@ -40,6 +40,8 @@ try {
     if (!$conn) throw new Exception('Database connection not available');
     kotFlowEnsure($conn);
     posAfterKotEnsure($conn);
+    require_once __DIR__ . '/../config/bill_display.php';
+    billDisplayEnsure($conn);
 
     if ($isBranchAdmin) {
         $linked = array_column($_SESSION['linked_restaurants'] ?? [], 'restaurant_id');

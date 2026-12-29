@@ -130,6 +130,10 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     // What the till does with the cart once the ticket has gone (Settings > Ordering):
     // 'keep' leaves the dishes on screen, 'clear' frees the screen for the next table.
     window.rgPosAfterKot = <?php echo json_encode(posAfterKot(getConnection(), (string)$restaurant_id)); ?>;
+    <?php require_once __DIR__ . '/../config/bill_display.php'; ?>
+    // what the printed bill shows besides the amounts (Settings > Bill, config/bill_display.php).
+    // Emitted on all three dashboards so a waiter's bill looks the same as the owner's.
+    window.rgBill = <?php echo json_encode(billDisplay(getConnection(), (string)$restaurant_id)); ?>;
         window.serviceChargePercent = <?php echo json_encode($bill_rule['service_percent']); ?>;
         window.restaurant_id = <?php echo json_encode($restaurant_id); ?>;
         window.STAFF = {

@@ -9993,6 +9993,8 @@ document.addEventListener("DOMContentLoaded", () => {
         address: restaurantInfo.address,
         phone: restaurantInfo.phone,
         phone2: restaurantInfo.phone2,
+        email: window.rgBillExtras(restaurantInfo).email,
+        website: window.rgBillExtras(restaurantInfo).website,
         businessIdLabel: restaurantInfo.businessIdLabel,
         businessIdNo: restaurantInfo.showBusinessId ? restaurantInfo.businessIdNo : '',
         billNo: kotNumber,
@@ -10016,7 +10018,8 @@ document.addEventListener("DOMContentLoaded", () => {
             : (isNepal && payResult.billDateBs ? [payResult.billDateBs + ' BS'] : []),
           billExtraRows.map(([l, a]) => l + ': ' + a.toFixed(2)),
           billLoyaltyLine(payResult) ? [billLoyaltyLine(payResult)] : []),
-        logoRaster: billImages.logoRaster,
+        footerNote: window.rgBillExtras(restaurantInfo).footerNote,
+        logoRaster: window.rgBillLogo(billImages.logoRaster),
         qrRaster: billImages.qrRaster,
         qrLabel: 'Scan to Pay'
       });
@@ -11857,6 +11860,25 @@ window.savePrinterSettingsForm = function (quiet) {
 /* ── test print ── */
 
 /** A sample bill on printer n, using whatever is on screen right now, saved or not. */
+// Settings > Bill (config/bill_display.php): what the receipt shows besides the amounts.
+// Both bills - the till's and the Orders page's - go through this, because the same restaurant
+// printing from two screens must hand the customer the same piece of paper. They disagreed
+// before: the Orders page printed the email, the till never did.
+window.rgBillExtras = function (restaurantInfo) {
+  var b = window.rgBill || {};
+  return {
+    email: b.show_email ? (b.email || (restaurantInfo && restaurantInfo.email) || '') : '',
+    website: b.show_website ? (b.website || '') : '',
+    footerNote: (b.footer_note || '').trim()
+  };
+};
+
+/** The logo raster, unless Settings > Bill says to leave it off. */
+window.rgBillLogo = function (raster) {
+  var b = window.rgBill || {};
+  return b.show_logo === false ? null : raster;
+};
+
 window.testPrintPrinter = async function (n) {
   // Anything that throws in here used to leave the screen exactly as it was: the button is wired
   // up with onclick="testPrintPrinter(1)", which drops the promise, so a failure became an
@@ -12877,7 +12899,10 @@ window.printOrder = async function(orderId, preset, opts) {
         address: restaurantInfo.address,
         phone: restaurantInfo.phone,
         phone2: restaurantInfo.phone2,
-        email: restaurantInfo.email,
+        email: window.rgBillExtras(restaurantInfo).email,
+        website: window.rgBillExtras(restaurantInfo).website,
+        businessIdLabel: restaurantInfo.businessIdLabel,
+        businessIdNo: restaurantInfo.showBusinessId ? restaurantInfo.businessIdNo : '',
         billNo: order.bill_label || order.bill_no || order.order_number || order.id,
         createdAt: order.created_at,
         billTo: order.customer_name || (order.table_name || order.table_number ? 'Table ' + (order.table_name || order.table_number) + (order.area_name ? ' - ' + order.area_name : '') : (order.order_type || 'Walk-in')),
@@ -12895,7 +12920,8 @@ window.printOrder = async function(orderId, preset, opts) {
         tax: tax,
         total: total,
         paymentMethod: paymentMethod,
-        logoRaster: orderImages.logoRaster,
+        footerNote: window.rgBillExtras(restaurantInfo).footerNote,
+        logoRaster: window.rgBillLogo(orderImages.logoRaster),
         qrRaster: orderImages.qrRaster,
         qrLabel: 'Scan to Pay'
       });

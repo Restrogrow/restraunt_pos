@@ -308,8 +308,16 @@
     wrapText(o.address || '', width).forEach(function (l) { if (l) p.line(l); });
     if (o.phone) p.line('Phone: ' + o.phone);
     if (o.phone2 && o.phone2 !== o.phone) p.line('Phone: ' + o.phone2);
-    if (o.email) p.line('Email: ' + o.email);
-    if (o.website) wrapText('Website Menu: ' + o.website, width).forEach(function (l) { p.line(l); });
+    // wrapped like the address: an email is easily longer than a 58mm line, and p.line() does not
+    // wrap, so the printer would decide where to break it - or drop the tail outright
+    if (o.email) wrapText('Email: ' + o.email, width).forEach(function (l) { p.line(l); });
+    // A 58mm roll is 32 characters, and "Website Menu: " eats 14 of them - enough to snap an
+    // ordinary address in half mid-word. Drop the label when the two together will not fit:
+    // a line that is plainly a web address needs no introduction.
+    if (o.website) {
+      var siteLine = ('Website Menu: ' + o.website).length <= width ? 'Website Menu: ' + o.website : o.website;
+      wrapText(siteLine, width).forEach(function (l) { p.line(l); });
+    }
     if (o.businessIdNo) p.line((o.businessIdLabel || 'PAN') + ': ' + o.businessIdNo);
     p.align('left');
     dash();
@@ -348,7 +356,8 @@
     dash();
     p.align('center');
     (o.notes || []).forEach(function (n) { wrapText(n, width).forEach(function (l) { p.line(l); }); });
-    p.line('Thank You! Visit Again!');
+    // Settings > Bill: the restaurant's own sign-off, if it set one (config/bill_display.php)
+    wrapText(o.footerNote || 'Thank You! Visit Again!', width).forEach(function (l) { p.line(l); });
     p.line('Powered by RestroGrow');
     p.feed(3).cut();
     p.hadUnprintable = p.hadUnprintable || sawUnprintable;

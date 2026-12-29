@@ -494,6 +494,10 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     // What the till does with the cart once the ticket has gone (Settings > Ordering):
     // 'keep' leaves the dishes on screen, 'clear' frees the screen for the next table.
     window.rgPosAfterKot = <?php echo json_encode(posAfterKot(getConnection(), (string)$restaurant_id)); ?>;
+    <?php require_once __DIR__ . '/../config/bill_display.php'; ?>
+    // what the printed bill shows besides the amounts (Settings > Bill, config/bill_display.php).
+    // Emitted on all three dashboards so a waiter's bill looks the same as the owner's.
+    window.rgBill = <?php echo json_encode(billDisplay(getConnection(), (string)$restaurant_id)); ?>;
     window.restaurantCustomDomain = <?php echo json_encode($restaurant_custom_domain, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
     window.restaurantEmbedEnabled = <?php echo json_encode((bool)$restaurant_embed_enabled, JSON_HEX_TAG); ?>;
     // a brand outlet's website address (relative on the platform, https:// on the brand's own domain), else ''
@@ -5433,6 +5437,7 @@ function toggleGatewayProvider() {
             <button type="button" data-st-go="delivery"><span class="material-symbols-rounded">local_shipping</span><span><b>Delivery</b><em>Radius and charges</em></span></button>
             <button type="button" data-st-go="payments"><span class="material-symbols-rounded">payments</span><span><b>Payments</b><em>Cash and payment QR</em></span></button>
             <button type="button" data-st-go="tax"><span class="material-symbols-rounded">receipt_long</span><span><b>Tax and bill</b><em>GST / VAT, business ID</em></span></button>
+            <button type="button" data-st-go="bill"><span class="material-symbols-rounded">receipt</span><span><b>Bill</b><em>What prints on the receipt</em></span></button>
           </div>
           <div class="st-nav-group"><small>Website</small>
             <button type="button" data-st-go="social"><span class="material-symbols-rounded">share</span><span><b>Social links</b><em>Instagram, Facebook…</em></span></button>
@@ -5847,6 +5852,43 @@ function toggleGatewayProvider() {
                   <input type="text" id="businessIdNoInput" class="form-control" maxlength="20" placeholder="e.g. 22AAAAA0000A1Z5" value="<?php echo htmlspecialchars($business_id_no); ?>">
                 </div>
               </div>
+            </div>
+          </section>
+
+          <!-- ── Bill: what the printed receipt shows (config/bill_display.php) ── -->
+          <section class="st-pane" data-st-pane="bill">
+            <header class="st-pane-h"><span class="material-symbols-rounded">receipt</span><div><h2>Bill</h2><p>What prints on the customer's receipt, besides the amounts. The same everywhere a bill is printed &mdash; the till, the Orders page and the app.</p></div></header>
+
+            <div class="st-card">
+              <label class="st-toggle">
+                <span><b>Show your email</b><small>Prints &ldquo;Email: &hellip;&rdquo; under the phone number, so a customer can write to you about the meal. Takeaway counters usually leave this off to keep the slip short.</small></span>
+                <span class="st-switch"><input type="checkbox" id="billShowEmail"><i></i></span>
+              </label>
+              <p class="st-help" id="billEmailHint">Loading&hellip;</p>
+            </div>
+
+            <div class="st-card">
+              <label class="st-toggle">
+                <span><b>Show your online menu link</b><small>Prints the address a customer can type in to order again. Your own domain once it is connected, otherwise your page on restrogrow.com.</small></span>
+                <span class="st-switch"><input type="checkbox" id="billShowWebsite"><i></i></span>
+              </label>
+              <p class="st-help" id="billWebsiteHint">Loading&hellip;</p>
+            </div>
+
+            <div class="st-card">
+              <label class="st-toggle">
+                <span><b>Show your logo</b><small>Prints the logo above the restaurant name. Turn it off if it comes out smudged or eats too much paper.</small></span>
+                <span class="st-switch"><input type="checkbox" id="billShowLogo"><i></i></span>
+              </label>
+            </div>
+
+            <div class="st-card">
+              <div class="st-field">
+                <label for="billFooterNote">Message at the bottom</label>
+                <input type="text" id="billFooterNote" class="form-control" maxlength="120" placeholder="Thank You! Visit Again!">
+                <p class="st-help">Replaces &ldquo;Thank You! Visit Again!&rdquo; at the foot of the bill. Leave it blank to keep that. One line &mdash; a 58mm roll fits about 32 characters per line.</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="billFooterSave"><span class="material-symbols-rounded">check</span>Save message</button>
             </div>
           </section>
 
@@ -8349,6 +8391,7 @@ function toggleGatewayProvider() {
   <script src="../assets/js/order-alerts.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/order-alerts.js'); ?>" defer></script>
   <script src="../assets/js/rg-modal.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/rg-modal.js'); ?>" defer></script>
   <script src="../assets/js/kot-studio.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/kot-studio.js'); ?>" defer></script>
+  <script src="../assets/js/bill-settings.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/bill-settings.js'); ?>" defer></script>
   <?php /* the kitchen's ticket prints itself on the device the printer is attached to */ ?>
   <script src="../assets/js/kot-autoprint.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/kot-autoprint.js'); ?>" defer></script>
   <script src="../assets/js/bill-autoprint.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/bill-autoprint.js'); ?>" defer></script>
