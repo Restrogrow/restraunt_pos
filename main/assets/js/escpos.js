@@ -366,7 +366,7 @@
     return p;
   }
 
-  // o: { charWidth, kotNumber, createdAt, billNo, table, items: [{ name, quantity, sub? }], notes: [line], bar? }
+  // o: { charWidth, restaurantName, kotNumber, createdAt, billNo, table, items: [{ name, quantity, sub? }], notes: [line], bar? }
   // bar: a Bar Order Ticket (BOT) for drinks, headed BAR ORDER TICKET
   function buildKotEscPos(o) {
     var width = o.charWidth || 32;
@@ -374,6 +374,17 @@
     var p = new EscPosBuilder();
     var dash = function () { p.line('-'.repeat(width)); };
     p.init();
+    // Whose kitchen this is. A ticket printed straight to a thermal printer never carried the
+    // name, though the browser-printed one always has - so a kitchen cooking for two brands, or
+    // an outlet sharing a printer, got tickets it could not tell apart. Only the name: the cook
+    // has no use for the address or the phone number, and the roll is 32 characters wide.
+    var kotName = o.restaurantName || global.rgRestaurantName || '';
+    if (kotName) {
+      p.align('center').bold(true);
+      wrapText(String(kotName).toUpperCase(), width).forEach(function (l) { p.line(l); });
+      p.bold(false);
+      dash();
+    }
     if (o.bar) { p.align('center').bold(true).doubleHeight(true).line('BAR ORDER TICKET').doubleHeight(false).bold(false); dash(); }
     p.align('left');
     if (o.kotNumber) { p.bold(true).line((o.bar ? 'BOT' : 'KOT') + ' No: ' + o.kotNumber).bold(false); }

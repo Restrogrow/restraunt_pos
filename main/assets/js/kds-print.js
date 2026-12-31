@@ -152,6 +152,7 @@
     var add = orderAddons(kot);
     return window.buildKotEscPos({
       charWidth: window.getPrinterCharWidth(window.getPrintWidthMM ? window.getPrintWidthMM(job) : s.widthMM),
+      restaurantName: window.rgRestaurantName || '',
       bar: kot.station === 'bar',
       kotNumber: kot.kot_number || kot.id,
       createdAt: kot.created_at,
@@ -186,9 +187,11 @@
     w.document.write('<!DOCTYPE html><html><head><title>' + tag + '</title><meta charset="utf-8"><style>' +
       '*{box-sizing:border-box}body{font:13px/1.45 "Courier New",monospace;margin:0;padding:10px;color:#000}' +
       'h1{font-size:17px;text-align:center;margin:0 0 2px}.m{text-align:center;font-size:12px;margin-bottom:8px}' +
+      '.r{text-align:center;font-weight:700;font-size:14px;margin:0 0 4px;padding-bottom:4px;border-bottom:1px dashed #000}' +
       'hr{border:0;border-top:1px dashed #000;margin:7px 0}table{width:100%;border-collapse:collapse}' +
       'td{padding:3px 0;vertical-align:top}.q{width:38px;font-weight:700}.s{font-size:11px;padding-left:2px}' +
       '.t{font-weight:700;margin-top:6px}@media print{body{padding:0}}</style></head><body>' +
+      (window.rgRestaurantName ? '<div class="r">' + esc(String(window.rgRestaurantName).toUpperCase()) + '</div>' : '') +
       '<h1>' + esc(bar ? 'BAR ORDER TICKET' : 'KITCHEN ORDER TICKET') + '</h1>' +
       '<div class="m">' + esc(tag) + '<br>' + esc(kot.table_number ? 'Table ' + kot.table_number + (kot.area_name ? ' – ' + kot.area_name : '') : (kot.order_type || 'Takeaway')) + '</div>' +
       '<hr><table>' + rows + '</table><hr><div class="t">Total Items: ' + count + '</div>' +

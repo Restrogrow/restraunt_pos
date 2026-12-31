@@ -259,6 +259,7 @@
       // the phone app's KOT layout (escpos.js buildKotEscPos)
       var b = window.buildKotEscPos({
         charWidth: window.getPrinterCharWidth(window.getPrintWidthMM('kot')),
+        restaurantName: window.rgRestaurantName || '',
         kotNumber: number,
         createdAt: new Date(),
         table: table || 'Takeaway',
