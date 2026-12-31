@@ -246,6 +246,13 @@ try {
         // reads this so it prints the same slip as the website, which asks the same helper.
         // Keyed by restaurant_id on purpose - for a staff login `id` is the staff row's own id
         // and belongs to a different table (see the owner_user_id note above).
+        // Whether this restaurant's slips carry "Powered by RestroGrow". Super Admin only
+        // (config/branding.php) - the app asks the same helper the website does, so a
+        // white-label account is white-label on every till it owns.
+        'show_branding' => (function () use ($conn) {
+            require_once __DIR__ . '/../config/branding.php';
+            return brandingShow($conn, (string)($_SESSION['restaurant_id'] ?? ''));
+        })(),
         'bill' => (function () use ($conn) {
             require_once __DIR__ . '/../config/bill_display.php';
             return billDisplay($conn, (string)($_SESSION['restaurant_id'] ?? ''));

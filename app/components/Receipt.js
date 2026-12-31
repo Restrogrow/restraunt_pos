@@ -301,7 +301,7 @@ function Bill({ data, info }) {
       <View style={styles.footer}>
         <Dashes />
         <Text style={styles.footerText}>{info.footerNote || 'Thank You! Visit Again!'}</Text>
-        <Text style={styles.powered}>Powered by Restro Grow</Text>
+        {info.branding ? <Text style={styles.powered}>Powered by Restro Grow</Text> : null}
       </View>
     </>
   );
@@ -355,7 +355,7 @@ function Kot({ data, info }) {
       <View style={styles.footer}>
         <Text style={styles.totalItems}>Total Items: {items.length}</Text>
         <Text style={styles.footerText}>Thank you!</Text>
-        <Text style={styles.powered}>Powered by Restro Grow</Text>
+        {info.branding ? <Text style={styles.powered}>Powered by Restro Grow</Text> : null}
       </View>
     </>
   );
@@ -389,6 +389,9 @@ export default function Receipt({ data, paperWidth = '58' }) {
     website: bill.show_website ? (bill.website || '') : '',
     showLogo: bill.show_logo !== false,
     footerNote: String(bill.footer_note || '').trim(),
+    // Super Admin can make an account white-label (config/branding.php). Absent means on,
+    // so a till on an older session still prints the mark rather than dropping it by accident.
+    branding: user?.show_branding !== false && user?.show_branding !== 0,
     logoUri: data.restaurantLogoUrl !== undefined ? data.restaurantLogoUrl : restaurantLogoUrl(user),
     qrUri: data.paymentQrUrl !== undefined
       ? data.paymentQrUrl

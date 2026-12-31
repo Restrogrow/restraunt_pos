@@ -26,6 +26,7 @@ try {
     $c = (string)$st->fetchColumn();
     if (preg_match('/^#[0-9a-fA-F]{6}$/', $c)) $color = $c;
 } catch (Throwable $e) { /* no theme saved */ }
+require_once __DIR__ . '/../config/branding.php';   // a white-label brand carries no mark
 $imgBase = brandSiteRoot() . '/main/website/image.php';
 $logo = $main['has_logo'] ? $imgBase . '?type=logo&id=' . $main['user_id'] : '';
 $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
@@ -99,7 +100,9 @@ header('Cache-Control: private, no-cache, max-age=0');
         </div>
       <?php endforeach; ?>
     </div>
+    <?php if (brandingShow($conn, (string)$main['restaurant_id'])): ?>
     <p class="bp-note">Powered by <a href="https://restrogrow.com" target="_blank" rel="noopener">RestroGrow</a></p>
+    <?php endif; ?>
   </main>
 <script>
 (function () {

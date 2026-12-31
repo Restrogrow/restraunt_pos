@@ -498,6 +498,8 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     // what the printed bill shows besides the amounts (Settings > Bill, config/bill_display.php).
     // Emitted on all three dashboards so a waiter's bill looks the same as the owner's.
     window.rgBill = <?php echo json_encode(billDisplay(getConnection(), (string)$restaurant_id)); ?>;
+    // Whether this restaurant carries "Powered by RestroGrow" (Super Admin only - config/branding.php)
+    window.rgBranding = <?php require_once __DIR__ . '/../config/branding.php'; echo brandingShow(getConnection(), (string)$restaurant_id) ? 'true' : 'false'; ?>;
     window.restaurantCustomDomain = <?php echo json_encode($restaurant_custom_domain, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
     window.restaurantEmbedEnabled = <?php echo json_encode((bool)$restaurant_embed_enabled, JSON_HEX_TAG); ?>;
     // a brand outlet's website address (relative on the platform, https:// on the brand's own domain), else ''

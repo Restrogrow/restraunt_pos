@@ -206,7 +206,7 @@
     p.divider(width, '=');
     p.align('center');
 
-    (opts.footerLines || ['Thank you!', 'Powered by Restro Grow']).forEach(function (l) {
+    (opts.footerLines || (opts.branding === false ? ['Thank you!'] : ['Thank you!', 'Powered by Restro Grow'])).forEach(function (l) {
       p.line(l);
     });
 
@@ -358,7 +358,9 @@
     (o.notes || []).forEach(function (n) { wrapText(n, width).forEach(function (l) { p.line(l); }); });
     // Settings > Bill: the restaurant's own sign-off, if it set one (config/bill_display.php)
     wrapText(o.footerNote || 'Thank You! Visit Again!', width).forEach(function (l) { p.line(l); });
-    p.line('Powered by RestroGrow');
+    // Super Admin can take the mark off a white-label account (config/branding.php).
+    // Absent flag means on, so a till that has not been told still prints it.
+    if (o.branding !== false) p.line('Powered by RestroGrow');
     p.feed(3).cut();
     p.hadUnprintable = p.hadUnprintable || sawUnprintable;
     return p;

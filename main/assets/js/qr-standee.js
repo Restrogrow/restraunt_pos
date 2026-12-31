@@ -287,6 +287,9 @@
     }
 
     // ── Powered by RestroGrow ──
+    // A white-label account (Super Admin > branding, config/branding.php) gets a clean
+    // standee: no pill, no wordmark, no logo. Absent flag means on, as it always was.
+    if (window.rgBranding === false) return !!qr;
     if (L.rgPill) {
       var rp = L.rgPill.rect;
       ctx.fillStyle = '#ffffff';

@@ -191,6 +191,9 @@ try {
       ];
       $orderBy = $sorts[$_GET['sort'] ?? ''] ?? $sorts['newest'];
 
+      require_once __DIR__ . '/../config/branding.php';
+      brandingEnsure($conn);
+
       $sql = "SELECT
                 id, username, restaurant_id, restaurant_name, is_active, created_at,
                 subscription_status,
@@ -201,6 +204,7 @@ try {
                 whatsapp_orders,
                 photo_gallery_enabled,
                 meal_subscriptions_enabled,
+                show_branding,
                 payment_gateway_type,
                 phone,
                 country,
@@ -230,7 +234,7 @@ try {
           // exist yet (self-heal above may have failed, e.g. no ALTER
           // privilege) - retry without whichever one is missing.
           if (strpos($e->getMessage(), 'Unknown column') === false) throw $e;
-          $sql = str_replace(["photo_gallery_enabled,\n", "meal_subscriptions_enabled,\n"], '', $sql);
+          $sql = str_replace(["photo_gallery_enabled,\n", "meal_subscriptions_enabled,\n", "show_branding,\n"], '', $sql);
           $stmt = $conn->prepare($sql);
           foreach ($params as $k=>$v) $stmt->bindValue($k, $v);
           $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
@@ -459,6 +463,22 @@ try {
       $stmt = $conn->prepare('UPDATE users SET photo_gallery_enabled = :enabled WHERE id = :id');
       $stmt->execute([':enabled' => $enabled, ':id' => $id]);
       echo json_encode(['success' => true, 'message' => 'Photo Gallery access updated']);
+      break;
+
+    case 'updateBranding':
+      // "Powered by RestroGrow" on this restaurant's bills, tickets and customer pages.
+      // Super Admin only, on purpose - see config/branding.php for why a restaurant
+      // cannot switch its own mark off.
+      $data = json_decode(file_get_contents('php://input'), true) ?? [];
+      $id = (int)($data['id'] ?? 0);
+      $show = (int)($data['show_branding'] ?? 1);
+      if ($id <= 0) throw new Exception('Invalid id');
+
+      require_once __DIR__ . '/../config/branding.php';
+      brandingEnsure($conn);
+      $stmt = $conn->prepare('UPDATE users SET show_branding = :show WHERE id = :id');
+      $stmt->execute([':show' => $show, ':id' => $id]);
+      echo json_encode(['success' => true, 'message' => $show ? 'RestroGrow branding is shown' : 'RestroGrow branding is hidden']);
       break;
 
     case 'getAccess': // Restaurants › Access: every switchable section and what this restaurant has off

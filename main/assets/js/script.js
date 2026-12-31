@@ -9973,7 +9973,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ${restaurantInfo.business_qr_code_path ? `<div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;"><div style="font-size:9px;color:#6b7280;margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Scan to Pay</div><img src="../api/image.php?type=business_qr&id=${encodeURIComponent(restaurantInfo.user_id || '')}" alt="Payment QR" style="max-width:100px;max-height:100px;object-fit:contain;border:1px solid #e5e7eb;padding:4px;background:#fff;" onerror="this.style.display='none';"></div>` : ''}
       <div class="footer">
         <div class="footer-text">Thank you!</div>
-        <div class="footer-text">Powered by Restro Grow</div>
+        ${window.rgBranding === false ? "" : `<div class="footer-text">Powered by Restro Grow</div>`}
       </div>
     </body></html>`;
 
@@ -10019,6 +10019,7 @@ document.addEventListener("DOMContentLoaded", () => {
           billExtraRows.map(([l, a]) => l + ': ' + a.toFixed(2)),
           billLoyaltyLine(payResult) ? [billLoyaltyLine(payResult)] : []),
         footerNote: window.rgBillExtras(restaurantInfo).footerNote,
+        branding: window.rgBranding !== false,
         logoRaster: window.rgBillLogo(billImages.logoRaster),
         qrRaster: billImages.qrRaster,
         qrLabel: 'Scan to Pay'
@@ -12401,7 +12402,7 @@ window.printKOT = async function(kotId, onClose, opts) {
       <div class="footer">
         <div style="font-size:11px; font-weight:600; margin-bottom:4px;">Total Items: ${itemsCount}</div>
         <div class="footer-text">Thank you!</div>
-        <div class="footer-text">Powered by Restro Grow</div>
+        ${window.rgBranding === false ? "" : `<div class="footer-text">Powered by Restro Grow</div>`}
       </div>
     </body></html>`;
 
@@ -12882,7 +12883,7 @@ window.printOrder = async function(orderId, preset, opts) {
 
       <div class="footer">
         <div class="footer-text">Thank you for visiting</div>
-        <div class="powered">Powered by Restro Grow</div>
+        ${window.rgBranding === false ? "" : `<div class="powered">Powered by Restro Grow</div>`}
       </div>
     </body></html>`
 
@@ -12921,6 +12922,7 @@ window.printOrder = async function(orderId, preset, opts) {
         total: total,
         paymentMethod: paymentMethod,
         footerNote: window.rgBillExtras(restaurantInfo).footerNote,
+        branding: window.rgBranding !== false,
         logoRaster: window.rgBillLogo(orderImages.logoRaster),
         qrRaster: orderImages.qrRaster,
         qrLabel: 'Scan to Pay'

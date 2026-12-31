@@ -1593,6 +1593,7 @@ require_once __DIR__ . '/../config/countries.php';
         const whatsappOn = Number(r.whatsapp_orders) === 1;
         const galleryOn = Number(r.photo_gallery_enabled) === 1;
         const mealSubsOn = Number(r.meal_subscriptions_enabled) === 1;
+        const brandingOn = r.show_branding === undefined || Number(r.show_branding) === 1;
         const off = Number(r.access_off);
         const [kind, label, detail] = saPlan(r);
         const meta = [r.city, SA_TYPES[r.business_type]].filter(Boolean).map(saEsc).join(' · ');
@@ -1611,6 +1612,7 @@ require_once __DIR__ . '/../config/countries.php';
               ${feat(whatsappOn, 'chat', 'WhatsApp orders', `toggleWhatsappOrders(${r.id}, ${whatsappOn})`)}
               ${feat(galleryOn, 'photo_library', 'Photo gallery', `toggleGalleryEnabled(${r.id}, ${galleryOn})`)}
               ${feat(mealSubsOn, 'lunch_dining', 'Meal plans', `toggleMealSubscriptionsEnabled(${r.id}, ${mealSubsOn})`)}
+              ${feat(brandingOn, 'branding_watermark', 'RestroGrow branding on bills and pages', `toggleBranding(${r.id}, ${brandingOn})`)}
               <button type="button" class="sa-acc${off ? ' part' : ''}" onclick="openAccess(${r.id})" title="Which dashboard sections this restaurant gets"><span class="material-symbols-rounded">tune</span>${off ? `${off} off` : 'All access'}</button>
             </div></td>
             <td><div class="sa-acts">
@@ -2036,6 +2038,20 @@ require_once __DIR__ . '/../config/countries.php';
       const res = await fetch('api.php?action=updatePhotoGalleryEnabled', { method:'POST', body: JSON.stringify({id, photo_gallery_enabled: newVal}), headers: {'Content-Type': 'application/json'} });
       const data = await res.json();
       if (data.success) { fetchRestaurants(); showSuperAlert('Photo Gallery set to '+label, 'success'); }
+      else showSuperAlert(data.message||'Error', 'error');
+    }
+
+    // "Powered by RestroGrow" on this restaurant's bills, tickets and customer pages.
+    // Only here - a restaurant cannot take its own mark off (config/branding.php).
+    window.toggleBranding = async function(id, current){
+      const newVal = current ? 0 : 1;
+      const ok = await showSuperConfirm(newVal
+        ? 'Put "Powered by RestroGrow" back on this restaurant\'s bills and customer pages?'
+        : 'Take "Powered by RestroGrow" off this restaurant\'s bills, tickets and customer pages? Guests will see nothing that names RestroGrow.', 'Confirm');
+      if(!ok) return;
+      const res = await fetch('api.php?action=updateBranding', { method:'POST', body: JSON.stringify({id, show_branding: newVal}), headers: {'Content-Type': 'application/json'} });
+      const data = await res.json();
+      if (data.success) { fetchRestaurants(); showSuperAlert(newVal ? 'RestroGrow branding is shown' : 'RestroGrow branding is hidden', 'success'); }
       else showSuperAlert(data.message||'Error', 'error');
     }
 
