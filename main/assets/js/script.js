@@ -9878,15 +9878,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let logoHtml = '';
     if (restaurantInfo.logo) {
       let logoPath;
-      if (restaurantInfo.logo.startsWith('db:')) {
-        logoPath = `../api/image.php?type=logo&id=${restaurantInfo.user_id}`;
-      } else if (restaurantInfo.logo.startsWith('http')) {
-        logoPath = restaurantInfo.logo;
-      } else if (restaurantInfo.logo.startsWith('uploads/')) {
-        logoPath = '../' + restaurantInfo.logo;
-      } else {
-        logoPath = '../uploads/' + restaurantInfo.logo;
-      }
+      logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id);
       logoHtml = `<img src="${logoPath}" alt="Logo" style="max-width:70px;max-height:70px;object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none';">`;
     }
 
@@ -11379,11 +11371,7 @@ window.rgReceiptImages = async function (restaurantInfo, widthMM, opts) {
   try {
     var lp = restaurantInfo && restaurantInfo.logo;
     if (lp) {
-      var logoUrl;
-      if (lp.indexOf('db:') === 0) logoUrl = '../api/image.php?type=logo&id=' + (restaurantInfo.user_id || restaurantInfo.id || '');
-      else if (lp.indexOf('http') === 0) logoUrl = lp;
-      else if (lp.indexOf('uploads/') === 0) logoUrl = '../' + lp;
-      else logoUrl = '../uploads/' + lp;
+      var logoUrl = window.rgLogoUrl(lp, restaurantInfo.user_id || restaurantInfo.id || '');
       out.logoRaster = await window.rgImageUrlToRaster(logoUrl, Math.round(dotWidth * 0.42), 200);
     }
   } catch (e) { /* logo is optional */ }
@@ -11880,6 +11868,31 @@ window.rgBillLogo = function (raster) {
   return b.show_logo === false ? null : raster;
 };
 
+// The URL of a restaurant's logo, with its version in it.
+//
+// Without the version a changed logo never reaches the till. api/image.php serves the picture
+// out of the database and the URL - ".../image.php?type=logo&id=115" - says nothing about which
+// logo it is, so a browser that fetched it once goes on printing that one; the response was
+// cached for a year with nothing to check it against. A restaurant replaced its logo and its
+// bills kept carrying the old one, while the owner saw the new one on the Profile page - the one
+// screen that already stuck a timestamp on the end - and had no reason to think they disagreed.
+//
+// users.restaurant_logo is rewritten to a fresh "db:<uniqid>" on every upload, so it already is
+// a version token: no clock and no extra column. A timestamp would work too, but it defeats
+// caching outright - the logo would be fetched again for every single bill.
+window.rgLogoUrl = function (logoField, userId, base) {
+  var lp = String(logoField || '');
+  if (!lp) return '';
+  var v = encodeURIComponent(lp.slice(0, 64));   // "db:<uniqid>" - a new one on every upload
+  base = base || '../';
+  if (lp.indexOf('db:') === 0) return base + 'api/image.php?type=logo&id=' + encodeURIComponent(userId || '') + '&v=' + v;
+  // Somebody else's URL is left exactly as it is: a signed or tokened link can stop working the
+  // moment a parameter is added to it, and such a link already names one particular picture.
+  if (lp.indexOf('http') === 0) return lp;
+  // A file under uploads/ is its own version - the path names the file - so it needs nothing.
+  return base + (lp.indexOf('uploads/') === 0 ? lp : 'uploads/' + lp);
+};
+
 window.testPrintPrinter = async function (n) {
   // Anything that throws in here used to leave the screen exactly as it was: the button is wired
   // up with onclick="testPrintPrinter(1)", which drops the promise, so a failure became an
@@ -12322,16 +12335,7 @@ window.printKOT = async function(kotId, onClose, opts) {
     let logoHtml = '';
     if (restaurantInfo.logo) {
       let logoPath;
-      if (restaurantInfo.logo.startsWith('db:')) {
-        const userId = restaurantInfo.user_id || restaurantInfo.id || '';
-        logoPath = `../api/image.php?type=logo&id=${userId}`;
-      } else if (restaurantInfo.logo.startsWith('http')) {
-        logoPath = restaurantInfo.logo;
-      } else if (restaurantInfo.logo.startsWith('uploads/')) {
-        logoPath = '../' + restaurantInfo.logo;
-      } else {
-        logoPath = '../uploads/' + restaurantInfo.logo;
-      }
+      logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id || restaurantInfo.id || '');
       logoHtml = `<img src="${logoPath}" alt="Logo" style="max-width:70px; max-height:70px; object-fit:contain; margin-bottom:6px;" onerror="this.style.display='none';">`;
     }
 
@@ -12728,16 +12732,7 @@ window.printOrder = async function(orderId, preset, opts) {
     let logoHtml = '';
     if (restaurantInfo.logo) {
       let logoPath;
-      if (restaurantInfo.logo.startsWith('db:')) {
-        const userId = restaurantInfo.user_id || restaurantInfo.id || '';
-        logoPath = `../api/image.php?type=logo&id=${userId}`;
-      } else if (restaurantInfo.logo.startsWith('http')) {
-        logoPath = restaurantInfo.logo;
-      } else if (restaurantInfo.logo.startsWith('uploads/')) {
-        logoPath = '../' + restaurantInfo.logo;
-      } else {
-        logoPath = '../uploads/' + restaurantInfo.logo;
-      }
+      logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id || restaurantInfo.id || '');
       logoHtml = `<img src="${logoPath}" alt="Logo" style="max-width:70px; max-height:70px; object-fit:contain; margin-bottom:6px;" onerror="this.style.display='none';">`;
     }
     
@@ -13220,23 +13215,10 @@ async function loadProfileData() {
       // Restaurant logo in profile
       const profileRestaurantLogoEl = document.getElementById('profileRestaurantLogo');
       if (profileRestaurantLogoEl && user.restaurant_logo) {
-        let logoPath;
-        const timestamp = Date.now(); // Cache-busting timestamp
-        if (user.restaurant_logo.startsWith('db:')) {
-          // Database-stored image - add cache-busting
-          logoPath = `../api/image.php?type=logo&id=${user.user_id || user.id || ''}&t=${timestamp}`;
-        } else if (user.restaurant_logo.startsWith('http')) {
-          // External URL
-          logoPath = user.restaurant_logo + (user.restaurant_logo.includes('?') ? '&' : '?') + `t=${timestamp}`;
-        } else if (user.restaurant_logo.startsWith('uploads/')) {
-          // File-based image
-          logoPath = `../${user.restaurant_logo}?t=${timestamp}`;
-        } else if (!user.restaurant_logo.startsWith('../')) {
-          // Relative path
-          logoPath = `../uploads/${user.restaurant_logo}?t=${timestamp}`;
-        } else {
-          logoPath = `${user.restaurant_logo}?t=${timestamp}`;
-        }
+        // Was the one screen with its own cache-busting, on a clock: it showed the new logo
+        // while every bill printed the old one, which is exactly how the mismatch went unseen.
+        // One helper now, for this screen and the bills alike.
+        const logoPath = window.rgLogoUrl(user.restaurant_logo, user.user_id || user.id || '');
         profileRestaurantLogoEl.src = logoPath;
         profileRestaurantLogoEl.style.display = 'block';
         if (profileInitialsEl) profileInitialsEl.style.display = 'none';

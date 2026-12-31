@@ -235,9 +235,21 @@ if (strpos($imagePath, 'db:') === 0 || !empty($imageType)) {
 
                 if ($logo && !empty($logo['logo_data']) && isValidImageBytes($logo['logo_data'])) {
                     if (ob_get_level()) @ob_end_clean();
+                    // A year of cache with nothing to check it against is how a restaurant
+                    // changed its logo and its own tills kept printing the old one: the URL
+                    // never changed, so no browser ever asked again. Callers now put the
+                    // logo's version in the URL (rgLogoUrl), and this tag lets even a caller
+                    // that forgot get the new picture on its next print rather than next year.
+                    $etag = '"' . md5($logo['logo_data']) . '"';
+                    header('ETag: ' . $etag);
+                    header('Cache-Control: public, max-age=86400, must-revalidate');
+                    if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+                        header('Content-Type: ' . ($logo['logo_mime_type'] ?? 'image/jpeg'));
+                        http_response_code(304);
+                        exit();
+                    }
                     header('Content-Type: ' . ($logo['logo_mime_type'] ?? 'image/jpeg'));
                     header('Content-Length: ' . strlen($logo['logo_data']));
-                    header('Cache-Control: public, max-age=31536000'); // Cache for 1 year
                     echo $logo['logo_data'];
                     exit();
                 } elseif ($logo && !empty($logo['restaurant_logo']) && strpos($logo['restaurant_logo'], 'db:') !== 0) {

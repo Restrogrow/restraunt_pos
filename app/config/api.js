@@ -112,7 +112,15 @@ export function imageUrl(path) {
 export function restaurantLogoUrl(user) {
   const id = user?.user_id || user?.id;
   if (!user?.restaurant_logo || !id) return null;
-  return `${BASE_URL}/api/image.php?type=logo&id=${encodeURIComponent(id)}`;
+  // The version matters: without it a changed logo never reaches this till. The picture comes
+  // out of the database and the id alone does not say which logo it is, so a cached copy is
+  // printed until it expires - which is how one restaurant's new logo took a day to appear on
+  // its own bills. users.restaurant_logo becomes a fresh "db:<uniqid>" on every upload, so it
+  // already is the version. Matches the website's rgLogoUrl.
+  const lp = String(user.restaurant_logo);
+  if (lp.startsWith('http')) return lp;   // somebody else's link: never add to it, it may be signed
+  const v = encodeURIComponent(lp.slice(0, 64));
+  return `${BASE_URL}/api/image.php?type=logo&id=${encodeURIComponent(id)}&v=${v}`;
 }
 
 export function apiPostForm(path, fields) {
