@@ -9962,7 +9962,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
 
       ${billLoyaltyLine(payResult) ? `<div style="margin-top:10px;padding:8px;border:1px dashed #059669;text-align:center;font-size:12px;font-weight:700;color:#065f46;">${escapeHtml(billLoyaltyLine(payResult))}</div>` : ''}
-      ${restaurantInfo.business_qr_code_path ? `<div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;"><div style="font-size:9px;color:#6b7280;margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Scan to Pay</div><img src="../api/image.php?type=business_qr&id=${encodeURIComponent(restaurantInfo.user_id || '')}" alt="Payment QR" style="max-width:100px;max-height:100px;object-fit:contain;border:1px solid #e5e7eb;padding:4px;background:#fff;" onerror="this.style.display='none';"></div>` : ''}
+      ${restaurantInfo.business_qr_code_path ? `<div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;"><div style="font-size:9px;color:#6b7280;margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Scan to Pay</div><img src="${window.rgQrUrl(restaurantInfo.business_qr_code_path, restaurantInfo.user_id || '')}" alt="Payment QR" style="max-width:100px;max-height:100px;object-fit:contain;border:1px solid #e5e7eb;padding:4px;background:#fff;" onerror="this.style.display='none';"></div>` : ''}
       <div class="footer">
         <div class="footer-text">Thank you!</div>
         ${window.rgBranding === false ? "" : `<div class="footer-text">Powered by Restro Grow</div>`}
@@ -11378,7 +11378,7 @@ window.rgReceiptImages = async function (restaurantInfo, widthMM, opts) {
   try {
     if (opts.qr !== false && restaurantInfo && restaurantInfo.business_qr_code_path) {
       var uid = restaurantInfo.user_id || restaurantInfo.id || '';
-      out.qrRaster = await window.rgImageUrlToRaster('../api/image.php?type=business_qr&id=' + uid, 192, 190);
+      out.qrRaster = await window.rgImageUrlToRaster(window.rgQrUrl(restaurantInfo.business_qr_code_path, uid), 192, 190);
     }
   } catch (e) { /* QR is optional */ }
   return out;
@@ -11880,17 +11880,28 @@ window.rgBillLogo = function (raster) {
 // users.restaurant_logo is rewritten to a fresh "db:<uniqid>" on every upload, so it already is
 // a version token: no clock and no extra column. A timestamp would work too, but it defeats
 // caching outright - the logo would be fetched again for every single bill.
-window.rgLogoUrl = function (logoField, userId, base) {
-  var lp = String(logoField || '');
+function rgDbImageUrl(kind, field, userId, base) {
+  var lp = String(field || '');
   if (!lp) return '';
   var v = encodeURIComponent(lp.slice(0, 64));   // "db:<uniqid>" - a new one on every upload
   base = base || '../';
-  if (lp.indexOf('db:') === 0) return base + 'api/image.php?type=logo&id=' + encodeURIComponent(userId || '') + '&v=' + v;
+  if (lp.indexOf('db:') === 0) return base + 'api/image.php?type=' + kind + '&id=' + encodeURIComponent(userId || '') + '&v=' + v;
   // Somebody else's URL is left exactly as it is: a signed or tokened link can stop working the
   // moment a parameter is added to it, and such a link already names one particular picture.
   if (lp.indexOf('http') === 0) return lp;
   // A file under uploads/ is its own version - the path names the file - so it needs nothing.
   return base + (lp.indexOf('uploads/') === 0 ? lp : 'uploads/' + lp);
+}
+
+window.rgLogoUrl = function (logoField, userId, base) {
+  return rgDbImageUrl('logo', logoField, userId, base);
+};
+
+// The payment QR, by the same rule and for a sharper reason: a restaurant that changes bank or
+// UPI must not keep handing guests the old code. Its path is rewritten to a fresh "db:<uniqid>"
+// on every upload (admin/auth.php), exactly like the logo's.
+window.rgQrUrl = function (qrField, userId, base) {
+  return rgDbImageUrl('business_qr', qrField, userId, base);
 };
 
 window.testPrintPrinter = async function (n) {
@@ -12744,7 +12755,7 @@ window.printOrder = async function(orderId, preset, opts) {
     let businessQRHtml = '';
     if (restaurantInfo.business_qr_code_path) {
       const userId = restaurantInfo.user_id || restaurantInfo.id || '';
-      const qrCodeUrl = `../api/image.php?type=business_qr&id=${userId}`;
+      const qrCodeUrl = window.rgQrUrl(restaurantInfo.business_qr_code_path, userId);
       businessQRHtml = `
         <div style="margin-top:12px; padding-top:12px; border-top:1px dashed #d1d5db; text-align:center;">
           <div style="font-size:9px; color:#6b7280; margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:1px;">Scan to Pay</div>
@@ -14153,7 +14164,7 @@ async function loadSettingsData() {
         const qrPreview = document.getElementById('businessQRPreview');
         const qrPreviewImg = document.getElementById('businessQRPreviewImg');
         if (qrPreview && qrPreviewImg) {
-          qrPreviewImg.src = '../api/image.php?type=business_qr&id=' + user.id;
+          qrPreviewImg.src = window.rgQrUrl(user.business_qr_code_path, user.user_id || user.id);
           qrPreview.style.display = 'block';
         }
       }

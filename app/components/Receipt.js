@@ -61,7 +61,7 @@
 //   afterClose       callback run by BillPreviewModal's caller after closing (not printed)
 import { useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
-import { BASE_URL, restaurantLogoUrl } from '../config/api';
+import { restaurantLogoUrl, businessQrUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 
 const INK = '#111827';
@@ -395,7 +395,7 @@ export default function Receipt({ data, paperWidth = '58' }) {
     logoUri: data.restaurantLogoUrl !== undefined ? data.restaurantLogoUrl : restaurantLogoUrl(user),
     qrUri: data.paymentQrUrl !== undefined
       ? data.paymentQrUrl
-      : (user?.business_qr_code_path && uid ? `${BASE_URL}/api/image.php?type=business_qr&id=${encodeURIComponent(uid)}` : null),
+      : businessQrUrl(user),
   };
   return (
     <View style={[styles.paper, { width: receiptWidth(paperWidth) }]}>

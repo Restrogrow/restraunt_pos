@@ -432,9 +432,19 @@ if (strpos($imagePath, 'db:') === 0 || !empty($imageType)) {
                 $qr = $stmt->fetch(PDO::FETCH_ASSOC);
 
                 if ($qr && !empty($qr['business_qr_code_data']) && isValidImageBytes($qr['business_qr_code_data'])) {
+                    // Same reasoning as the logo above, and it matters more here: a year of
+                    // cache with nothing to check it against means a restaurant that moves to a
+                    // new bank or UPI keeps printing the old QR, and guests pay the old account.
+                    $etag = '"' . md5($qr['business_qr_code_data']) . '"';
+                    header('ETag: ' . $etag);
+                    header('Cache-Control: public, max-age=86400, must-revalidate');
+                    if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+                        header('Content-Type: ' . ($qr['business_qr_code_mime_type'] ?? 'image/jpeg'));
+                        http_response_code(304);
+                        exit();
+                    }
                     header('Content-Type: ' . ($qr['business_qr_code_mime_type'] ?? 'image/jpeg'));
                     header('Content-Length: ' . strlen($qr['business_qr_code_data']));
-                    header('Cache-Control: public, max-age=31536000'); // Cache for 1 year
                     echo $qr['business_qr_code_data'];
                     exit();
                 } else {

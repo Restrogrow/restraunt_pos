@@ -123,6 +123,18 @@ export function restaurantLogoUrl(user) {
   return `${BASE_URL}/api/image.php?type=logo&id=${encodeURIComponent(id)}&v=${v}`;
 }
 
+// The payment QR, versioned for the same reason as the logo and a sharper one: a restaurant
+// that moves to a new bank or UPI must not keep showing guests the old code. Its path is
+// rewritten to a fresh "db:<uniqid>" on every upload. Matches the website's rgQrUrl.
+export function businessQrUrl(user) {
+  const id = user?.user_id || user?.id;
+  if (!user?.business_qr_code_path || !id) return null;
+  const qp = String(user.business_qr_code_path);
+  if (qp.startsWith('http')) return qp;
+  const v = encodeURIComponent(qp.slice(0, 64));
+  return `${BASE_URL}/api/image.php?type=business_qr&id=${encodeURIComponent(id)}&v=${v}`;
+}
+
 export function apiPostForm(path, fields) {
   const body = Object.entries(fields)
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
