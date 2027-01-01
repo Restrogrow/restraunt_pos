@@ -32,9 +32,29 @@ if (!function_exists('rgPhones')) {
             if (!rgHasColumn($conn, 'users', 'phone_2_is_landline')) {
                 $conn->exec("ALTER TABLE users ADD COLUMN phone_2_is_landline TINYINT(1) NOT NULL DEFAULT 0 AFTER phone_is_landline");
             }
+            // The number a customer rings when something is wrong with their order. It belongs on
+            // the bill's "Need help? Contact us:" line, which until now could only repeat the two
+            // numbers in the header - so a restaurant whose complaints line is a third number had
+            // nowhere to put it. Empty means that line carries the same two numbers it always did.
+            if (!rgHasColumn($conn, 'users', 'help_phone')) {
+                $conn->exec("ALTER TABLE users ADD COLUMN help_phone VARCHAR(20) DEFAULT NULL AFTER phone_2_is_landline");
+            }
         } catch (Throwable $e) {
             error_log('ensureRestaurantContactColumns: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * The numbers for a bill's "Need help? Contact us:" line. A restaurant that has set a help
+     * number gets its main number and that one; one that has not gets what the line always
+     * carried - both of its contact numbers - so nothing changes for a restaurant that ignores it.
+     *
+     * @return list<string>
+     */
+    function rgHelpPhones($phone, $phone2 = '', $helpPhone = ''): array
+    {
+        $help = trim((string)$helpPhone);
+        return $help !== '' ? rgPhones($phone, $help) : rgPhones($phone, $phone2);
     }
 
     /**

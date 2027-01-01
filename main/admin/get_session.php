@@ -193,7 +193,7 @@ try {
         'phone_lines' => (function () use ($conn, $row, &$rgLandline) {
             require_once __DIR__ . '/../config/restaurant_contact.php';
             try {
-                $st = $conn->prepare('SELECT phone_is_landline, phone_2_is_landline FROM users WHERE restaurant_id = ? LIMIT 1');
+                $st = $conn->prepare('SELECT phone_is_landline, phone_2_is_landline, help_phone FROM users WHERE restaurant_id = ? LIMIT 1');
                 $st->execute([(string)($_SESSION['restaurant_id'] ?? '')]);
                 $rgLandline = $st->fetch(PDO::FETCH_ASSOC) ?: [];
             } catch (Throwable $e) { $rgLandline = []; }
@@ -203,6 +203,10 @@ try {
         // the marks on their own, so Settings can tick the right boxes when the page opens
         'phone_is_landline' => !empty($rgLandline['phone_is_landline']) ? 1 : 0,
         'phone_2_is_landline' => !empty($rgLandline['phone_2_is_landline']) ? 1 : 0,
+        // The numbers the bill's "Need help? Contact us:" line should carry, and the help number
+        // on its own so Settings can show it (config/restaurant_contact.php).
+        'help_phone' => $rgLandline['help_phone'] ?? null,
+        'help_lines' => rgHelpPhones($row['phone'] ?? '', $row['phone_2'] ?? '', $rgLandline['help_phone'] ?? ''),
         'manual_rating' => $manualRating,             // starting rating until customers rate (config/restaurant_rating.php)
         'manual_rating_count' => $manualRatingCount,
         'public_rating' => $publicRating,             // what the website shows, and which of the two it came from

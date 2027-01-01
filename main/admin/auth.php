@@ -1291,6 +1291,13 @@ function handleUpdateRestaurantSettings() {
             try { $pdo->prepare('UPDATE users SET phone_2 = ? WHERE id = ?')->execute([$phone2 !== '' ? $phone2 : null, $userId]); }
             catch (Throwable $e) { error_log('save phone_2: ' . $e->getMessage()); }
         }
+        // The help / complaints number for the bill's "Need help? Contact us:" line.
+        if (isset($_POST['help_phone'])) {
+            try {
+                $hp = trim((string)$_POST['help_phone']);
+                $pdo->prepare('UPDATE users SET help_phone = ? WHERE id = ?')->execute([$hp !== '' ? $hp : null, $userId]);
+            } catch (Throwable $e) { error_log('save help_phone: ' . $e->getMessage()); }
+        }
         // Which of the two is a landline, so the bill says "Phone" rather than "Mob" in front of
         // it (config/restaurant_contact.php). Written here for the same reason as the number.
         if (isset($_POST['phone_is_landline']) || isset($_POST['phone_2_is_landline'])) {

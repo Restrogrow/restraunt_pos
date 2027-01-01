@@ -282,12 +282,14 @@ function Bill({ data, info }) {
         </View>
       ) : null}
 
-      {info.phone ? (
+      {(info.helpLines || []).length ? (
         <>
           <Text style={styles.asterisk}>* * * * * * * * * * * * *</Text>
           <View style={styles.helpBox}>
             <Text style={[styles.helpText, styles.strong]}>Need help? Contact us:</Text>
-            <Text style={styles.helpText}>{info.phone}</Text>
+            {info.helpLines.map((n, i) => (
+              <Text key={'help' + i} style={styles.helpText}>{n}</Text>
+            ))}
           </View>
         </>
       ) : null}
@@ -384,6 +386,12 @@ export default function Receipt({ data, paperWidth = '58' }) {
     // session, so the app cannot label a number differently from the website - it did, printing
     // "Mob:" on the bill and "Ph:" on the kitchen ticket for the same one, and only ever the
     // first of the two. A till on an older session falls back to that first number as a mobile.
+    // The "Need help? Contact us:" line. The server decides which numbers belong on it
+    // (config/restaurant_contact.php) - a restaurant can set a separate complaints number. This
+    // used to print only the first number, while the website printed both.
+    helpLines: (user?.help_lines && user.help_lines.length)
+      ? user.help_lines
+      : [data.restaurantPhone ?? user?.phone, user?.phone_2].filter(Boolean),
     phoneLines: (user?.phone_lines && user.phone_lines.length)
       ? user.phone_lines
       : ((data.restaurantPhone ?? user?.phone) ? [{ number: data.restaurantPhone ?? user?.phone, label: 'Mob' }] : []),
