@@ -225,6 +225,31 @@ body {
 body.has-ms-hint .main-content.has-cart { padding-bottom: 160px; }
 .main-content::-webkit-scrollbar { display: none; }
 
+/* Rooms teaser (config/rooms.php roomsMenuTeaser): one quiet row above the dishes, for a
+   guest house whose diners arrive on this page from the table QR and never see the home nav.
+   It borrows the menu's own ADD colour so it belongs to whatever theme the restaurant picked,
+   rather than introducing a colour of its own. */
+.rooms-teaser {
+  display: flex; align-items: center; gap: 10px;
+  margin: 2px 4px 12px; padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--bsl-add) 28%, #fff);
+  background: color-mix(in srgb, var(--bsl-add) 7%, #fff);
+  border-radius: var(--card-radius, 14px);
+  text-decoration: none; color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.rooms-teaser:active { background: color-mix(in srgb, var(--bsl-add) 14%, #fff); }
+.rooms-teaser-ico {
+  flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--bsl-add) 18%, #fff);
+  color: var(--bsl-add); font-size: 15px;
+}
+.rooms-teaser-txt { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.rooms-teaser-txt b { font-size: 14px; font-weight: 600; color: #1f2937; }
+.rooms-teaser-txt small { font-size: 12px; color: #6b7280; }
+.rooms-teaser-go { margin-left: auto; flex-shrink: 0; color: #9ca3af; font-size: 13px; }
+
 .category-overview {
   /* Automatic: very light shade of the ADD button colour (Website Appearance >
      Bestsellers: ADD colour); Category Heading Colour can override it */
@@ -1469,6 +1494,16 @@ window.restaurantTimezoneOffset = <?php echo json_encode($timezone_offset_minute
       <div class="main-content">
         <!-- Banners: Menu page — above the dishes -->
         <?php echo websiteBannerSlot('menu_top', (function_exists('getConnection') && !empty($restaurant_id)) ? websiteBannerPlacements(getConnection(), $restaurant_id) : [], '10px 4px 12px'); ?>
+        <!-- Rooms, for a guest house: the table QR lands here and this page has no bottom nav -->
+        <?php
+        require_once __DIR__ . '/../config/rooms.php';
+        echo roomsMenuTeaser(
+            function_exists('getConnection') ? getConnection() : $conn,
+            $restaurant_id ?? null,
+            restaurantPageUrl('rooms'),
+            $currency_symbol ?? ''
+        );
+        ?>
         <!-- Combos & Deals (rg-combos.js; dashboard: Offers › Combos & Deals) -->
         <?php require_once __DIR__ . '/../config/combo_helpers.php'; echo websiteCombosMount(function_exists('getConnection') ? getConnection() : null, (string)($restaurant_id ?? ''), 'menu'); ?>
         <div class="category-overview">

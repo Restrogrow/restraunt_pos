@@ -746,3 +746,53 @@ function roomsReport(PDO $conn, string $rid, string $from, string $to): array
         'nights' => array_map(fn($d, $n) => ['day' => $d, 'sold' => $n, 'pct' => $perNight ? round($n * 100 / $perNight, 1) : 0], array_keys($night), $night),
     ];
 }
+
+/**
+ * The "we have rooms too" card that sits on the menu page.
+ *
+ * Why it exists. A table's QR code opens <slug>/menu, and the menu page carries no bottom nav -
+ * deliberately, so nothing competes with ordering. The rooms page has had a nav entry on the home
+ * page all along, but a guest who scanned at the table never passes through the home page, so for
+ * a guest house the rooms were unreachable from the one screen every diner actually sees. Hill
+ * View had five room types and photos up and still had guests who never learnt there were rooms.
+ *
+ * It is a single quiet row, not a banner: the menu is still what the page is for. It names the
+ * real count and the real cheapest nightly rate, because "we have rooms" invites a shrug and
+ * "5 rooms from Rs.1,000 a night" invites a tap.
+ *
+ * Returns '' - printing nothing at all - unless the restaurant has rooms switched on AND has at
+ * least one active room type with a price. A hotel that switched rooms on but has not filled
+ * anything in yet must not send diners to an empty page.
+ */
+function roomsMenuTeaser(PDO $conn, ?string $rid, string $url, string $currency = ''): string
+{
+    if (!$rid || !roomsFeatureEnabled($conn, $rid)) return '';
+    try {
+        $st = $conn->prepare('SELECT COUNT(*) n, MIN(price_per_night) lo
+                                FROM room_types
+                               WHERE restaurant_id = ? AND is_active = 1 AND price_per_night > 0');
+        $st->execute([$rid]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        error_log('roomsMenuTeaser: ' . $e->getMessage());
+        return '';
+    }
+    $n = (int)($r['n'] ?? 0);
+    if ($n < 1) return '';
+
+    $cur  = $currency !== '' ? $currency : '';
+    $from = (float)($r['lo'] ?? 0);
+    // "1 room" reads wrong next to a count, so the singular gets its own wording.
+    $what = $n === 1 ? 'A room' : $n . ' rooms';
+    $rate = $from > 0 ? ' from ' . $cur . number_format($from, 0) . ' a night' : '';
+
+    $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+    return '<a class="rooms-teaser" href="' . $h($url) . '">'
+         . '<span class="rooms-teaser-ico"><i class="fa fa-bed"></i></span>'
+         . '<span class="rooms-teaser-txt">'
+         . '<b>Staying the night?</b>'
+         . '<small>' . $h($what . $rate) . '</small>'
+         . '</span>'
+         . '<i class="fa fa-chevron-right rooms-teaser-go"></i>'
+         . '</a>';
+}
