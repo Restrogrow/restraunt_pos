@@ -73,6 +73,21 @@
         : (on ? 'The bill will print: Website Menu: ' + b.website : 'Your menu link stays off the bill.');
     });
 
+    // The hint spells out what the bill will actually open with, because "show your name" off
+    // is only obeyed when the address carries it - see rgBillNameHtml in script.js.
+    var nameHint = document.getElementById('billNameHint');
+    var addr = (b.address || '').trim();
+    wireToggle('billShowName', 'bill_show_name', 'show_name', function (on) {
+      if (!nameHint) return;
+      if (on) {
+        nameHint.textContent = 'The bill opens with your name, then your address.';
+      } else if (!addr) {
+        nameHint.textContent = 'Your address is blank, so the name still prints - otherwise the bill would not say who issued it.';
+      } else {
+        nameHint.textContent = 'The bill opens with your address instead: ' + addr;
+      }
+    });
+
     wireToggle('billShowLogo', 'bill_show_logo', 'show_logo');
 
     // The message is typed, so it saves on its own button rather than on every keystroke.

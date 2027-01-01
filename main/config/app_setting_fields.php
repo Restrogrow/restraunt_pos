@@ -25,6 +25,7 @@ const APP_SETTING_FIELDS = [
     'pos_after_kot' => 'posafterkot',
     // what the printed bill shows (config/bill_display.php)
     'bill_show_email' => 'bool', 'bill_show_website' => 'bool', 'bill_show_logo' => 'bool',
+    'bill_show_name' => 'bool',
     'bill_footer_note' => 'shorttext',
 ];
 

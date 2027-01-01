@@ -9991,7 +9991,7 @@ document.addEventListener("DOMContentLoaded", () => {
     </head><body>
       <div class="header">
         ${logoHtml}
-        <div class="restaurant-name">${escapeHtml(restaurantInfo.name)}</div>
+        ${window.rgBillNameHtml(restaurantInfo)}
         ${restaurantInfo.address ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.address)}</div>` : ''}
         ${rgPhoneLinesHtml(restaurantInfo)}
         ${window.rgBillExtrasHtml(restaurantInfo)}
@@ -11939,6 +11939,24 @@ window.billInvoiceRef = function (order) {
   return d ? d + '-' + num : num;
 };
 
+// The restaurant name above the address, unless Settings > Bill says to leave it off.
+//
+// A name that is already inside the address prints twice: Hill View's slip opened "HILL VIEW"
+// and then "Hill View Guest House Restaurant And Cafe, Solukhumbu Salleri" directly under it.
+// Renaming the restaurant is not the answer - the name is what the public URL is built from, so
+// changing it moves the customer's menu link and the QR standee already on their tables.
+//
+// The guard matters: with no address there is nothing else carrying the name, and a receipt that
+// does not say who issued it is no receipt at all. So the switch is honoured only when the
+// address can take over, and a restaurant that empties its address gets its name back.
+window.rgBillNameHtml = function (restaurantInfo) {
+  var info = restaurantInfo || {};
+  var name = info.name || '';
+  if (!name) return '';
+  var hide = (window.rgBill || {}).show_name === false && String(info.address || '').trim() !== '';
+  return hide ? '' : '<div class="restaurant-name">' + escapeHtml(name) + '</div>';
+};
+
 window.rgBillExtras = function (restaurantInfo) {
   var b = window.rgBill || {};
   return {
@@ -12945,7 +12963,7 @@ window.printOrder = async function(orderId, preset, opts) {
     </head><body>
       <div class="header">
         ${logoHtml}
-        <div class="restaurant-name">${escapeHtml(restaurantInfo.name)}</div>
+        ${window.rgBillNameHtml(restaurantInfo)}
         ${restaurantInfo.address ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.address)}</div>` : ''}
         ${rgPhoneLinesHtml(restaurantInfo)}
         ${window.rgBillExtrasHtml(restaurantInfo)}

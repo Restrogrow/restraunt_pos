@@ -5890,6 +5890,14 @@ function toggleGatewayProvider() {
 
             <div class="st-card">
               <label class="st-toggle">
+                <span><b>Show your restaurant name</b><small>Prints the name in bold above the address. Turn it off if your address line already spells the name out, so the bill does not say it twice. Ignored while your address is blank &mdash; a bill has to say who issued it.</small></span>
+                <span class="st-switch"><input type="checkbox" id="billShowName"><i></i></span>
+              </label>
+              <p class="st-help" id="billNameHint">Loading&hellip;</p>
+            </div>
+
+            <div class="st-card">
+              <label class="st-toggle">
                 <span><b>Show your logo</b><small>Prints the logo above the restaurant name. Turn it off if it comes out smudged or eats too much paper.</small></span>
                 <span class="st-switch"><input type="checkbox" id="billShowLogo"><i></i></span>
               </label>
