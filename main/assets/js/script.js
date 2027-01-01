@@ -9927,7 +9927,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }).join('');
 
     let logoHtml = '';
-    if (restaurantInfo.logo) {
+    // Settings > Bill can leave the logo off. The raster path already obeyed it (rgBillLogo), but
+    // this HTML - which is what actually reaches the printer - did not, so switching it off
+    // changed nothing on a printed bill.
+    if (restaurantInfo.logo && (window.rgBill || {}).show_logo !== false) {
       let logoPath;
       logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id);
       logoHtml = `<img src="${logoPath}" alt="Logo" style="max-width:70px;max-height:70px;object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none';">`;
@@ -9976,6 +9979,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="restaurant-name">${escapeHtml(restaurantInfo.name)}</div>
         ${restaurantInfo.address ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.address)}</div>` : ''}
         ${rgPhoneLinesHtml(restaurantInfo)}
+        ${window.rgBillExtrasHtml(restaurantInfo)}
         ${restaurantInfo.showBusinessId && restaurantInfo.businessIdNo ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.businessIdLabel || 'PAN')}: ${escapeHtml(restaurantInfo.businessIdNo)}</div>` : ''}
         ${isNepal && showGst ? '<div class="bill-tag">TAX INVOICE</div>' : ''}
         <div class="bill-tag">BILL #${escapeHtml(String(kotNumber))}</div>
@@ -10014,7 +10018,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ${billLoyaltyLine(payResult) ? `<div style="margin-top:10px;padding:8px;border:1px dashed #059669;text-align:center;font-size:12px;font-weight:700;color:#065f46;">${escapeHtml(billLoyaltyLine(payResult))}</div>` : ''}
       ${restaurantInfo.business_qr_code_path ? `<div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;"><div style="font-size:9px;color:#6b7280;margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Scan to Pay</div><img src="${window.rgQrUrl(restaurantInfo.business_qr_code_path, restaurantInfo.user_id || '')}" alt="Payment QR" style="max-width:100px;max-height:100px;object-fit:contain;border:1px solid #e5e7eb;padding:4px;background:#fff;" onerror="this.style.display='none';"></div>` : ''}
       <div class="footer">
-        <div class="footer-text">Thank you!</div>
+        <div class="footer-text">${window.rgBillFooterNote('Thank you!')}</div>
         ${window.rgBranding === false ? "" : `<div class="footer-text">Powered by Restro Grow</div>`}
       </div>
     </body></html>`;
@@ -11926,6 +11930,24 @@ window.rgBillExtras = function (restaurantInfo) {
 };
 
 /** The logo raster, unless Settings > Bill says to leave it off. */
+// The email and the menu link for a printed bill's header, as Settings > Bill asks for them.
+//
+// These were reaching only buildBillEscPos, the ESC/POS fallback - and that fallback practically
+// never runs, because rgBillForPrinter() always builds the ticket from the bill's own HTML. So a
+// restaurant could switch "show email" on, see it saved, and never find it on a single bill. The
+// kitchen ticket is deliberately left out: it is for the cook, who has no use for either.
+window.rgBillExtrasHtml = function (restaurantInfo) {
+  var x = window.rgBillExtras(restaurantInfo);
+  return (x.email ? '<div class="restaurant-details">Email: ' + escapeHtml(x.email) + '</div>' : '')
+       + (x.website ? '<div class="restaurant-details">Menu: ' + escapeHtml(x.website) + '</div>' : '');
+};
+
+// The closing line, which Settings > Bill can replace.
+window.rgBillFooterNote = function (fallback) {
+  var x = window.rgBillExtras(null);
+  return escapeHtml(x.footerNote || fallback);
+};
+
 window.rgBillLogo = function (raster) {
   var b = window.rgBill || {};
   return b.show_logo === false ? null : raster;
@@ -12408,6 +12430,8 @@ window.printKOT = async function(kotId, onClose, opts) {
     
     // Logo HTML
     let logoHtml = '';
+    // The kitchen ticket keeps its logo whatever Settings > Bill says: that switch is about the
+    // bill, and the phone app's ticket shows the logo regardless too.
     if (restaurantInfo.logo) {
       let logoPath;
       logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id || restaurantInfo.id || '');
@@ -12829,7 +12853,10 @@ window.printOrder = async function(orderId, preset, opts) {
     
     // Logo HTML
     let logoHtml = '';
-    if (restaurantInfo.logo) {
+    // Settings > Bill can leave the logo off. The raster path already obeyed it (rgBillLogo), but
+    // this HTML - which is what actually reaches the printer - did not, so switching it off
+    // changed nothing on a printed bill.
+    if (restaurantInfo.logo && (window.rgBill || {}).show_logo !== false) {
       let logoPath;
       logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id || restaurantInfo.id || '');
       logoHtml = `<img src="${logoPath}" alt="Logo" style="max-width:70px; max-height:70px; object-fit:contain; margin-bottom:6px;" onerror="this.style.display='none';">`;
@@ -12900,6 +12927,7 @@ window.printOrder = async function(orderId, preset, opts) {
         <div class="restaurant-name">${escapeHtml(restaurantInfo.name)}</div>
         ${restaurantInfo.address ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.address)}</div>` : ''}
         ${rgPhoneLinesHtml(restaurantInfo)}
+        ${window.rgBillExtrasHtml(restaurantInfo)}
       </div>
 
       <div class="bill-meta">
@@ -12975,7 +13003,7 @@ window.printOrder = async function(orderId, preset, opts) {
       ${businessQRHtml}
 
       <div class="footer">
-        <div class="footer-text">Thank you for visiting</div>
+        <div class="footer-text">${window.rgBillFooterNote('Thank you for visiting')}</div>
         ${window.rgBranding === false ? "" : `<div class="powered">Powered by Restro Grow</div>`}
       </div>
     </body></html>`
