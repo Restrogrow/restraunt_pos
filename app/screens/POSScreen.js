@@ -445,6 +445,7 @@ export default function POSScreen({ route }) {
       restaurantName: user?.restaurant_name || 'Receipt',
       restaurantAddress: user?.address,
       restaurantPhone: user?.phone,
+      phoneLines: user?.phone_lines,
       restaurantEmail: user?.email,
       restaurantWebsite: user?.username ? `www.restrogrow.com/${user.username}` : null,
       businessIdLabel: user?.business_id_label,

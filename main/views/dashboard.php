@@ -5491,6 +5491,7 @@ function toggleGatewayProvider() {
                 <div class="st-field">
                   <label for="restaurantPhone">Phone number</label>
                   <input type="tel" id="restaurantPhone" placeholder="Enter phone number">
+                  <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;cursor:pointer;margin-top:6px;"><input type="checkbox" id="restaurantPhoneLandline"> This is a landline</label>
                 </div>
                 <div class="st-field">
                   <label for="restaurantEmail">Email address</label>
@@ -5501,7 +5502,8 @@ function toggleGatewayProvider() {
               <div class="st-field">
                 <label for="restaurantPhone2">Second phone number <em>Optional</em></label>
                 <input type="tel" id="restaurantPhone2" placeholder="Another number customers can call">
-                <p class="st-help">Shown next to the first one on your website and on bills. Leave it empty if you have only one.</p>
+                <label style="display:flex;align-items:center;gap:8px;font-size:0.85rem;cursor:pointer;margin-top:6px;"><input type="checkbox" id="restaurantPhone2Landline"> This is a landline</label>
+                <p class="st-help">Shown next to the first one on your website and on bills. Leave it empty if you have only one. A landline prints as “Phone” on the bill; anything else prints as “Mob”.</p>
               </div>
             </div>
             <!-- What the website shows before any customer has rated an order. config/restaurant_rating.php -->

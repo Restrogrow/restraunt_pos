@@ -44,6 +44,28 @@ function rgSecondPhone(info) {
   return (b && b.replace(/\D/g, '') !== a) ? b : '';
 }
 
+// The numbers to print on a bill, each with the word that belongs in front of it: "Phone" for a
+// landline, "Mob" for a mobile. The server works it out once (config/restaurant_contact.php) and
+// sends it with the session, so the till, the Orders page and the app cannot disagree - they did,
+// two of them printing "Ph:" and one "Mob:" for the same number. A session from before this falls
+// back to the numbers it has, labelled as mobiles, which is what they always were.
+function rgPhoneLinesOf(info) {
+  var lines = info && info.phoneLines;
+  if (Array.isArray(lines) && lines.length) return lines;
+  var out = [];
+  if (info && info.phone) out.push({ number: info.phone, label: 'Mob' });
+  var second = rgSecondPhone(info);
+  if (second) out.push({ number: second, label: 'Mob' });
+  return out;
+}
+
+// Those numbers as bill HTML, one line each.
+function rgPhoneLinesHtml(info) {
+  return rgPhoneLinesOf(info).map(function (p) {
+    return '<div class="restaurant-details">' + escapeHtml(p.label) + ': ' + escapeHtml(p.number) + '</div>';
+  }).join('');
+}
+
 // Toast fallback when Swal is not available
 function showToastFallback(msg, type) {
   if (window.RGNotify) return RGNotify.toast(msg, type);
@@ -9852,6 +9874,7 @@ document.addEventListener("DOMContentLoaded", () => {
         restaurantInfo.address = infoData.data.address || '';
         restaurantInfo.phone = infoData.data.phone || '';
         restaurantInfo.phone2 = infoData.data.phone_2 || '';
+        restaurantInfo.phoneLines = infoData.data.phone_lines || [];
         restaurantInfo.showBusinessId = infoData.data.show_business_id == 1 || infoData.data.show_business_id === '1';
         restaurantInfo.businessIdLabel = infoData.data.business_id_label || '';
         restaurantInfo.businessIdNo = infoData.data.business_id_no || '';
@@ -9952,8 +9975,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ${logoHtml}
         <div class="restaurant-name">${escapeHtml(restaurantInfo.name)}</div>
         ${restaurantInfo.address ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.address)}</div>` : ''}
-        ${restaurantInfo.phone ? `<div class="restaurant-details">Ph: ${escapeHtml(restaurantInfo.phone)}</div>` : ''}
-        ${rgSecondPhone(restaurantInfo) ? `<div class="restaurant-details">Ph: ${escapeHtml(rgSecondPhone(restaurantInfo))}</div>` : ''}
+        ${rgPhoneLinesHtml(restaurantInfo)}
         ${restaurantInfo.showBusinessId && restaurantInfo.businessIdNo ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.businessIdLabel || 'PAN')}: ${escapeHtml(restaurantInfo.businessIdNo)}</div>` : ''}
         ${isNepal && showGst ? '<div class="bill-tag">TAX INVOICE</div>' : ''}
         <div class="bill-tag">BILL #${escapeHtml(String(kotNumber))}</div>
@@ -10013,6 +10035,7 @@ document.addEventListener("DOMContentLoaded", () => {
         address: restaurantInfo.address,
         phone: restaurantInfo.phone,
         phone2: restaurantInfo.phone2,
+        phoneLines: rgPhoneLinesOf(restaurantInfo),
         email: window.rgBillExtras(restaurantInfo).email,
         website: window.rgBillExtras(restaurantInfo).website,
         businessIdLabel: restaurantInfo.businessIdLabel,
@@ -12353,6 +12376,7 @@ window.printKOT = async function(kotId, onClose, opts) {
         restaurantInfo.address = infoData.data.address || '';
         restaurantInfo.phone = infoData.data.phone || '';
         restaurantInfo.phone2 = infoData.data.phone_2 || '';
+        restaurantInfo.phoneLines = infoData.data.phone_lines || [];
         restaurantInfo.email = infoData.data.email || '';
       }
     } catch (e) {
@@ -12422,8 +12446,7 @@ window.printKOT = async function(kotId, onClose, opts) {
         ${logoHtml}
         <div class="restaurant-name">${escapeHtml(restaurantInfo.name)}</div>
         ${restaurantInfo.address ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.address)}</div>` : ''}
-        ${restaurantInfo.phone ? `<div class="restaurant-details">Ph: ${escapeHtml(restaurantInfo.phone)}</div>` : ''}
-        ${rgSecondPhone(restaurantInfo) ? `<div class="restaurant-details">Ph: ${escapeHtml(rgSecondPhone(restaurantInfo))}</div>` : ''}
+        ${rgPhoneLinesHtml(restaurantInfo)}
       </div>
       <div class="kot-banner">
         ${isBot ? '<div class="kot-ser">BAR ORDER TICKET</div>' : ''}
@@ -12735,6 +12758,7 @@ window.printOrder = async function(orderId, preset, opts) {
         restaurantInfo.address = infoData.data.address || '';
         restaurantInfo.phone = infoData.data.phone || '';
         restaurantInfo.phone2 = infoData.data.phone_2 || '';
+        restaurantInfo.phoneLines = infoData.data.phone_lines || [];
         restaurantInfo.email = infoData.data.email || '';
         restaurantInfo.business_qr_code_path = infoData.data.business_qr_code_path || '';
         restaurantInfo.enable_gst = infoData.data.enable_gst !== undefined ? Boolean(Number(infoData.data.enable_gst)) : true;
@@ -12875,8 +12899,7 @@ window.printOrder = async function(orderId, preset, opts) {
         ${logoHtml}
         <div class="restaurant-name">${escapeHtml(restaurantInfo.name)}</div>
         ${restaurantInfo.address ? `<div class="restaurant-details">${escapeHtml(restaurantInfo.address)}</div>` : ''}
-        ${restaurantInfo.phone ? `<div class="restaurant-details">Mob: ${escapeHtml(restaurantInfo.phone)}</div>` : ''}
-        ${rgSecondPhone(restaurantInfo) ? `<div class="restaurant-details">Mob: ${escapeHtml(rgSecondPhone(restaurantInfo))}</div>` : ''}
+        ${rgPhoneLinesHtml(restaurantInfo)}
       </div>
 
       <div class="bill-meta">
@@ -12970,6 +12993,7 @@ window.printOrder = async function(orderId, preset, opts) {
         address: restaurantInfo.address,
         phone: restaurantInfo.phone,
         phone2: restaurantInfo.phone2,
+        phoneLines: rgPhoneLinesOf(restaurantInfo),
         email: window.rgBillExtras(restaurantInfo).email,
         website: window.rgBillExtras(restaurantInfo).website,
         businessIdLabel: restaurantInfo.businessIdLabel,
@@ -13828,6 +13852,11 @@ async function loadSettingsData() {
       if (restaurantPhone) restaurantPhone.value = user.phone || '';
       const restaurantPhone2 = document.getElementById('restaurantPhone2');
       if (restaurantPhone2) restaurantPhone2.value = user.phone_2 || '';
+      // which of the two is a landline, so the bill can say "Phone" instead of "Mob"
+      const phoneLandline = document.getElementById('restaurantPhoneLandline');
+      if (phoneLandline) phoneLandline.checked = user.phone_is_landline == 1 || user.phone_is_landline === '1';
+      const phone2Landline = document.getElementById('restaurantPhone2Landline');
+      if (phone2Landline) phone2Landline.checked = user.phone_2_is_landline == 1 || user.phone_2_is_landline === '1';
       // Starting rating, shown only until three customers have rated an order (config/restaurant_rating.php)
       const manualRating = document.getElementById('manualRating');
       const manualRatingCount = document.getElementById('manualRatingCount');
@@ -14378,7 +14407,7 @@ function setupSettingsForms() {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
           },
-          body: `action=updateRestaurantSettings&restaurant_name=${encodeURIComponent(restaurantName)}&email=${encodeURIComponent(restaurantEmail || '')}&phone=${encodeURIComponent(restaurantPhone || '')}&phone_2=${encodeURIComponent(restaurantPhone2 || '')}&address=${encodeURIComponent(restaurantAddress || '')}&description=${encodeURIComponent(restaurantDescription || '')}&description_format=${encodeURIComponent(document.getElementById('descriptionFormatSettings')?.value || 'paragraph')}&opening_hours=${encodeURIComponent(JSON.stringify(openingHours))}&minimum_order_value=${encodeURIComponent(document.getElementById('minimumOrderValue')?.value || '350')}&packaging_charge=${encodeURIComponent(document.getElementById('packagingCharge')?.value || '0')}&delivery_radius_km=${encodeURIComponent(document.getElementById('deliveryRadius')?.value || '0')}&enable_km_delivery=${encodeURIComponent(document.getElementById('enableKmDeliveryToggle')?.checked ? '1' : '0')}&delivery_rate_per_km=${encodeURIComponent(document.getElementById('deliveryRatePerKm')?.value || '0')}&enable_order_value_delivery=${encodeURIComponent(document.getElementById('enableOrderValueDeliveryToggle')?.checked ? '1' : '0')}&delivery_free_above=${encodeURIComponent(document.getElementById('deliveryFreeAbove')?.value || '0')}&delivery_percent=${encodeURIComponent(document.getElementById('deliveryPercent')?.value || '0')}&restaurant_lat=${encodeURIComponent(document.getElementById('restaurantAddressLat')?.value || '')}&restaurant_lng=${encodeURIComponent(document.getElementById('restaurantAddressLng')?.value || '')}&enable_gst=${encodeURIComponent(document.getElementById('enableGstToggle')?.checked ? '1' : '0')}&tax_name=${encodeURIComponent(document.getElementById('taxName')?.value || 'GST')}&tax_percent=${encodeURIComponent(document.getElementById('taxPercentInput')?.value || '5')}&enable_language=${encodeURIComponent(document.getElementById('enableLanguageToggle')?.checked ? '1' : '0')}&google_maps_link=${encodeURIComponent(document.getElementById('restaurantGoogleMapsLink')?.value || '')}&owner_name=${encodeURIComponent(document.getElementById('ownerName')?.value || '')}&instagram_link=${encodeURIComponent(document.getElementById('instagramLink')?.value || '')}&facebook_link=${encodeURIComponent(document.getElementById('facebookLink')?.value || '')}&twitter_link=${encodeURIComponent(document.getElementById('twitterLink')?.value || '')}&youtube_link=${encodeURIComponent(document.getElementById('youtubeLink')?.value || '')}&linkedin_link=${encodeURIComponent(document.getElementById('linkedinLink')?.value || '')}&enable_delivery=${encodeURIComponent(document.getElementById('enableDeliveryToggle')?.checked ? '1' : '0')}&enable_takeaway=${encodeURIComponent(document.getElementById('enableTakeawayToggle')?.checked ? '1' : '0')}&enable_dinein=${encodeURIComponent(document.getElementById('enableDineinToggle')?.checked ? '1' : '0')}&auto_accept_table_orders=${encodeURIComponent(document.getElementById('autoAcceptTableOrdersToggle')?.checked ? '1' : '0')}&auto_close_minutes=${encodeURIComponent(document.getElementById('autoCloseMinutes')?.value ?? '')}&enable_reservations=${encodeURIComponent(document.getElementById('enableReservationsToggle')?.checked ? '1' : '0')}&cod_enabled=${encodeURIComponent(document.getElementById('enableCodToggle')?.checked ? '1' : '0')}&show_business_id=${encodeURIComponent(document.getElementById('showBusinessIdToggle')?.checked ? '1' : '0')}&business_id_label=${encodeURIComponent(document.getElementById('businessIdLabelInput')?.value || '')}&business_id_no=${encodeURIComponent(document.getElementById('businessIdNoInput')?.value || '')}&manual_rating=${encodeURIComponent(document.getElementById('manualRating')?.value || '')}&manual_rating_count=${encodeURIComponent(document.getElementById('manualRatingCount')?.value || '')}` +
+          body: `action=updateRestaurantSettings&restaurant_name=${encodeURIComponent(restaurantName)}&email=${encodeURIComponent(restaurantEmail || '')}&phone=${encodeURIComponent(restaurantPhone || '')}&phone_2=${encodeURIComponent(restaurantPhone2 || '')}&phone_is_landline=${document.getElementById('restaurantPhoneLandline')?.checked ? '1' : '0'}&phone_2_is_landline=${document.getElementById('restaurantPhone2Landline')?.checked ? '1' : '0'}&address=${encodeURIComponent(restaurantAddress || '')}&description=${encodeURIComponent(restaurantDescription || '')}&description_format=${encodeURIComponent(document.getElementById('descriptionFormatSettings')?.value || 'paragraph')}&opening_hours=${encodeURIComponent(JSON.stringify(openingHours))}&minimum_order_value=${encodeURIComponent(document.getElementById('minimumOrderValue')?.value || '350')}&packaging_charge=${encodeURIComponent(document.getElementById('packagingCharge')?.value || '0')}&delivery_radius_km=${encodeURIComponent(document.getElementById('deliveryRadius')?.value || '0')}&enable_km_delivery=${encodeURIComponent(document.getElementById('enableKmDeliveryToggle')?.checked ? '1' : '0')}&delivery_rate_per_km=${encodeURIComponent(document.getElementById('deliveryRatePerKm')?.value || '0')}&enable_order_value_delivery=${encodeURIComponent(document.getElementById('enableOrderValueDeliveryToggle')?.checked ? '1' : '0')}&delivery_free_above=${encodeURIComponent(document.getElementById('deliveryFreeAbove')?.value || '0')}&delivery_percent=${encodeURIComponent(document.getElementById('deliveryPercent')?.value || '0')}&restaurant_lat=${encodeURIComponent(document.getElementById('restaurantAddressLat')?.value || '')}&restaurant_lng=${encodeURIComponent(document.getElementById('restaurantAddressLng')?.value || '')}&enable_gst=${encodeURIComponent(document.getElementById('enableGstToggle')?.checked ? '1' : '0')}&tax_name=${encodeURIComponent(document.getElementById('taxName')?.value || 'GST')}&tax_percent=${encodeURIComponent(document.getElementById('taxPercentInput')?.value || '5')}&enable_language=${encodeURIComponent(document.getElementById('enableLanguageToggle')?.checked ? '1' : '0')}&google_maps_link=${encodeURIComponent(document.getElementById('restaurantGoogleMapsLink')?.value || '')}&owner_name=${encodeURIComponent(document.getElementById('ownerName')?.value || '')}&instagram_link=${encodeURIComponent(document.getElementById('instagramLink')?.value || '')}&facebook_link=${encodeURIComponent(document.getElementById('facebookLink')?.value || '')}&twitter_link=${encodeURIComponent(document.getElementById('twitterLink')?.value || '')}&youtube_link=${encodeURIComponent(document.getElementById('youtubeLink')?.value || '')}&linkedin_link=${encodeURIComponent(document.getElementById('linkedinLink')?.value || '')}&enable_delivery=${encodeURIComponent(document.getElementById('enableDeliveryToggle')?.checked ? '1' : '0')}&enable_takeaway=${encodeURIComponent(document.getElementById('enableTakeawayToggle')?.checked ? '1' : '0')}&enable_dinein=${encodeURIComponent(document.getElementById('enableDineinToggle')?.checked ? '1' : '0')}&auto_accept_table_orders=${encodeURIComponent(document.getElementById('autoAcceptTableOrdersToggle')?.checked ? '1' : '0')}&auto_close_minutes=${encodeURIComponent(document.getElementById('autoCloseMinutes')?.value ?? '')}&enable_reservations=${encodeURIComponent(document.getElementById('enableReservationsToggle')?.checked ? '1' : '0')}&cod_enabled=${encodeURIComponent(document.getElementById('enableCodToggle')?.checked ? '1' : '0')}&show_business_id=${encodeURIComponent(document.getElementById('showBusinessIdToggle')?.checked ? '1' : '0')}&business_id_label=${encodeURIComponent(document.getElementById('businessIdLabelInput')?.value || '')}&business_id_no=${encodeURIComponent(document.getElementById('businessIdNoInput')?.value || '')}&manual_rating=${encodeURIComponent(document.getElementById('manualRating')?.value || '')}&manual_rating_count=${encodeURIComponent(document.getElementById('manualRatingCount')?.value || '')}` +
             (document.getElementById('pricesIncludeTaxToggle') ? `&prices_include_tax=${document.getElementById('pricesIncludeTaxToggle').checked ? '1' : '0'}&service_charge_percent=${encodeURIComponent(document.getElementById('serviceChargeInput')?.value || '0')}` : '')
         });
         

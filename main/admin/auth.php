@@ -1291,6 +1291,21 @@ function handleUpdateRestaurantSettings() {
             try { $pdo->prepare('UPDATE users SET phone_2 = ? WHERE id = ?')->execute([$phone2 !== '' ? $phone2 : null, $userId]); }
             catch (Throwable $e) { error_log('save phone_2: ' . $e->getMessage()); }
         }
+        // Which of the two is a landline, so the bill says "Phone" rather than "Mob" in front of
+        // it (config/restaurant_contact.php). Written here for the same reason as the number.
+        if (isset($_POST['phone_is_landline']) || isset($_POST['phone_2_is_landline'])) {
+            try {
+                // the columns were ensured with phone_2's, a few lines up
+                if (isset($_POST['phone_is_landline'])) {
+                    $pdo->prepare('UPDATE users SET phone_is_landline = ? WHERE id = ?')
+                        ->execute([!empty($_POST['phone_is_landline']) && $_POST['phone_is_landline'] !== '0' ? 1 : 0, $userId]);
+                }
+                if (isset($_POST['phone_2_is_landline'])) {
+                    $pdo->prepare('UPDATE users SET phone_2_is_landline = ? WHERE id = ?')
+                        ->execute([!empty($_POST['phone_2_is_landline']) && $_POST['phone_2_is_landline'] !== '0' ? 1 : 0, $userId]);
+                }
+            } catch (Throwable $e) { error_log('save landline marks: ' . $e->getMessage()); }
+        }
         // The starting rating, on its own for the same reason. Blank turns it off; once three customers
         // have rated an order the real average is shown instead. See config/restaurant_rating.php.
         if (isset($_POST['manual_rating']) || isset($_POST['manual_rating_count'])) {

@@ -166,9 +166,8 @@
 
     if (opts.restaurantName) { p.bold(true); p.line(opts.restaurantName); p.bold(false); }
     if (opts.address) p.line(opts.address);
-    if (opts.phone) p.line('Ph: ' + opts.phone);
-    // the second contact number, on its own line: two numbers side by side do not fit 32-column paper
-    if (opts.phone2 && opts.phone2 !== opts.phone) p.line('Ph: ' + opts.phone2);
+    // each number on its own line: two side by side do not fit 32-column paper
+    phoneLinesOf(opts).forEach(function (ph) { p.line(ph.label + ': ' + ph.number); });
 
     if (opts.title) {
       p.line('');
@@ -254,6 +253,19 @@
   // ITEM NAME | QTY | RATE | TOTAL, amounts on the first line of a wrapped name
   // only. Returns the lines plus the column widths, so the totals rows can line
   // their figures up under the QTY column.
+  // The numbers to print in a header, each with the word that belongs in front of it: "Phone" for
+  // a landline, "Mob" for a mobile. The server decides it once and sends it with the session
+  // (config/restaurant_contact.php), so no two screens can label one number differently - which is
+  // what happened: this file alone printed "Ph:" in one builder and "Phone:" in the other, while
+  // the Orders page printed "Mob:", all for the same number.
+  function phoneLinesOf(o) {
+    if (Array.isArray(o.phoneLines) && o.phoneLines.length) return o.phoneLines;
+    var out = [];
+    if (o.phone) out.push({ number: o.phone, label: 'Mob' });
+    if (o.phone2 && o.phone2 !== o.phone) out.push({ number: o.phone2, label: 'Mob' });
+    return out;
+  }
+
   function itemTableLines(items, width) {
     var rows = (items || []).map(function (it) {
       var q = Number(it.quantity) || 0, rate = Number(it.rate) || 0;
@@ -306,8 +318,7 @@
     wrapText(o.restaurantName || 'Receipt', Math.max(8, Math.floor(width / 2))).forEach(function (l) { p.line(l); });
     p.size(false).bold(false);
     wrapText(o.address || '', width).forEach(function (l) { if (l) p.line(l); });
-    if (o.phone) p.line('Phone: ' + o.phone);
-    if (o.phone2 && o.phone2 !== o.phone) p.line('Phone: ' + o.phone2);
+    phoneLinesOf(o).forEach(function (ph) { p.line(ph.label + ': ' + ph.number); });
     // wrapped like the address: an email is easily longer than a 58mm line, and p.line() does not
     // wrap, so the printer would decide where to break it - or drop the tail outright
     if (o.email) wrapText('Email: ' + o.email, width).forEach(function (l) { p.line(l); });

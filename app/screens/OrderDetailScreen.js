@@ -243,6 +243,7 @@ function orderReceiptData(order, user, currency, type) {
     restaurantName: user?.restaurant_name || 'Receipt',
     restaurantAddress: user?.address,
     restaurantPhone: user?.phone,
+    phoneLines: user?.phone_lines,
     businessIdLabel: user?.business_id_label,
     businessIdNo: String(user?.show_business_id) === '1' || user?.show_business_id === true ? user?.business_id_no : null,
     billNo: order.bill_no || null,

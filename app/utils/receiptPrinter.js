@@ -141,6 +141,10 @@ export function buildReceiptLines({
   restaurantName,
   restaurantAddress,
   restaurantPhone,
+  // Both numbers with the word that belongs in front of each - "Phone" for a landline, "Mob" for
+  // a mobile - as the server works it out (config/restaurant_contact.php). Without it, fall back
+  // to restaurantPhone labelled a mobile.
+  phoneLines,
   restaurantEmail,
   restaurantWebsite,
   businessIdLabel,
@@ -203,7 +207,10 @@ export function buildReceiptLines({
   // centered beneath; then the Bill No / Created On / Bill To block.
   wrapText(restaurantName || 'Receipt', titleWidth).forEach((l) => push(centerText(l, titleWidth), { bold: true, size: 'title' }));
   wrapText(restaurantAddress || '', width).forEach((l) => push(centerText(l, width), { size: 'small' }));
-  if (restaurantPhone) push(centerText(`Phone: ${restaurantPhone}`, width), { size: 'small' });
+  const phLines = (phoneLines && phoneLines.length)
+    ? phoneLines
+    : (restaurantPhone ? [{ number: restaurantPhone, label: 'Mob' }] : []);
+  phLines.forEach((ph) => push(centerText(`${ph.label}: ${ph.number}`, width), { size: 'small' }));
   if (restaurantEmail) push(centerText(`Email: ${restaurantEmail}`, width), { size: 'small' });
   if (restaurantWebsite) push(centerText(`Website Menu: ${restaurantWebsite}`, width), { size: 'small' });
   if (businessIdNo) {

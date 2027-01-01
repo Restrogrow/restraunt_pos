@@ -186,6 +186,23 @@ try {
         'email' => $row['email'] ?? $_SESSION['email'] ?? null,
         'phone' => $row['phone'] ?? null,
         'phone_2' => $row['phone_2'] ?? null,   // the second contact number (config/restaurant_contact.php)
+        // The numbers with the word that belongs in front of each on a bill - "Phone" for a
+        // landline, "Mob" for a mobile (Settings > Restaurant profile > Contact). One list, so
+        // the till, the Orders page and the app cannot label the same number three ways, which
+        // is what they did: two screens said "Ph:" and one said "Mob:" for the very same number.
+        'phone_lines' => (function () use ($conn, $row, &$rgLandline) {
+            require_once __DIR__ . '/../config/restaurant_contact.php';
+            try {
+                $st = $conn->prepare('SELECT phone_is_landline, phone_2_is_landline FROM users WHERE restaurant_id = ? LIMIT 1');
+                $st->execute([(string)($_SESSION['restaurant_id'] ?? '')]);
+                $rgLandline = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+            } catch (Throwable $e) { $rgLandline = []; }
+            return rgPhoneLines($row['phone'] ?? '', $row['phone_2'] ?? '',
+                                !empty($rgLandline['phone_is_landline']), !empty($rgLandline['phone_2_is_landline']));
+        })(),
+        // the marks on their own, so Settings can tick the right boxes when the page opens
+        'phone_is_landline' => !empty($rgLandline['phone_is_landline']) ? 1 : 0,
+        'phone_2_is_landline' => !empty($rgLandline['phone_2_is_landline']) ? 1 : 0,
         'manual_rating' => $manualRating,             // starting rating until customers rate (config/restaurant_rating.php)
         'manual_rating_count' => $manualRatingCount,
         'public_rating' => $publicRating,             // what the website shows, and which of the two it came from

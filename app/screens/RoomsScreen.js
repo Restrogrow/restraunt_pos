@@ -97,6 +97,10 @@ function roomBillReceipt(bill) {
     restaurantName: hotel.name || undefined,
     restaurantAddress: hotel.address || undefined,
     restaurantPhone: hotel.phone || undefined,
+    // The hotel's own number (its own record, not the restaurant's), so there is no landline mark
+    // to go by. A room bill has always said "Phone", and a reception line usually is one, so it
+    // keeps saying that rather than being relabelled "Mob" by the fallback.
+    phoneLines: hotel.phone ? [{ number: hotel.phone, label: 'Phone' }] : undefined,
     businessIdLabel: hotel.tax_id_label || null,
     businessIdNo: hotel.tax_id || null,
     billNo: bill.bill_label || bill.bill_no || null,

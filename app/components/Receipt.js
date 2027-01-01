@@ -172,13 +172,15 @@ function ymd(value) {
 // `billLines` is on for the customer's bill only. A kitchen ticket keeps the logo whatever
 // Settings > Bill says and never carries the email or the menu link - it is for the cook, and
 // the website's KOT does not print them either.
-function Header({ info, phoneLabel, rule, billLines }) {
+function Header({ info, rule, billLines }) {
   return (
     <View style={[styles.header, rule === 'double' ? null : styles.headerSolid]}>
       {billLines && info.showLogo === false ? null : <RemoteImage uri={info.logoUri} style={styles.logo} />}
       <Text style={styles.restaurantName}>{String(info.name || 'Restaurant').toUpperCase()}</Text>
       {info.address ? <Text style={styles.details}>{info.address}</Text> : null}
-      {info.phone ? <Text style={styles.details}>{phoneLabel} {info.phone}</Text> : null}
+      {(info.phoneLines || []).map((ph, i) => (
+        <Text key={'ph' + i} style={styles.details}>{ph.label}: {ph.number}</Text>
+      ))}
       {billLines && info.email ? <Text style={styles.details}>Email: {info.email}</Text> : null}
       {billLines && info.website ? <Text style={styles.details}>Website Menu: {info.website}</Text> : null}
       {rule === 'double' ? <DoubleRule color={INK} /> : null}
@@ -218,7 +220,7 @@ function Bill({ data, info }) {
 
   return (
     <>
-      <Header info={info} phoneLabel="Mob:" billLines />
+      <Header info={info} billLines />
 
       <View style={styles.meta}>
         <Line label={t.tableName ? 'DineIn' : 'Order'} value={t.text} />
@@ -314,7 +316,7 @@ function Kot({ data, info }) {
   const bar = data.ticketLabel === 'BOT';
   return (
     <>
-      <Header info={info} phoneLabel="Ph:" rule="double" />
+      <Header info={info} rule="double" />
 
       <Text style={styles.kotTitle}>{bar ? 'BOT' : 'KOT'}</Text>
       {bar ? <Text style={styles.kotNumber}>Bar Order Ticket</Text> : null}
@@ -377,6 +379,14 @@ export default function Receipt({ data, paperWidth = '58' }) {
     name: data.restaurantName || user?.restaurant_name,
     address: data.restaurantAddress ?? user?.address,
     phone: data.restaurantPhone ?? user?.phone,
+    // Both numbers, each with the word that belongs in front of it: "Phone" for a landline, "Mob"
+    // for a mobile. The server works it out (config/restaurant_contact.php) and sends it with the
+    // session, so the app cannot label a number differently from the website - it did, printing
+    // "Mob:" on the bill and "Ph:" on the kitchen ticket for the same one, and only ever the
+    // first of the two. A till on an older session falls back to that first number as a mobile.
+    phoneLines: (user?.phone_lines && user.phone_lines.length)
+      ? user.phone_lines
+      : ((data.restaurantPhone ?? user?.phone) ? [{ number: data.restaurantPhone ?? user?.phone, label: 'Mob' }] : []),
     businessIdLabel: data.businessIdLabel || user?.business_id_label,
     businessIdNo: data.businessIdNo !== undefined
       ? data.businessIdNo
