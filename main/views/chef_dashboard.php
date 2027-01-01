@@ -128,7 +128,7 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     <script>
         // The restaurant's own name, so the ticket this screen prints says whose kitchen it is
         // (kds-print.js and escpos.js buildKotEscPos). Must come before they load.
-        window.rgRestaurantName = <?php echo json_encode($restaurant_name); ?>;
+        window.rgRestaurantName = <?php echo json_encode($restaurant_name, JSON_HEX_TAG | JSON_HEX_AMP); ?>;
     </script>
     <script src="../assets/js/escpos.js?v=<?php echo $v('js/escpos.js'); ?>"></script>
     <script src="../assets/js/direct-printer.js?v=<?php echo $v('js/direct-printer.js'); ?>"></script>

@@ -319,7 +319,7 @@ function Kot({ data, info }) {
       <Header info={info} rule="double" />
 
       <Text style={styles.kotTitle}>{bar ? 'BOT' : 'KOT'}</Text>
-      {bar ? <Text style={styles.kotNumber}>Bar Order Ticket</Text> : null}
+      <Text style={styles.kotNumber}>{bar ? 'Bar Order Ticket' : 'Kitchen Order Ticket'}</Text>
       {data.kotNumber ? <Text style={styles.kotNumber}>#{data.kotNumber}</Text> : null}
       <Dashes style={styles.sep} />
       <Text style={styles.kotDate}>{webDateTime(data.createdAt)}</Text>

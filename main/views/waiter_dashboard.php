@@ -143,7 +143,7 @@ require_once __DIR__ . '/../website/rg_net.php'; echo rgNetScript(false); ?>
     window.rgBill = <?php echo json_encode(billDisplay(getConnection(), (string)$restaurant_id)); ?>;
     // The restaurant's own name, for the tickets that print straight to a thermal printer
     // (escpos.js buildKotEscPos) - those had no way to know it. Bills get it another way.
-    window.rgRestaurantName = <?php echo json_encode($_SESSION['restaurant_name'] ?? ''); ?>;
+    window.rgRestaurantName = <?php echo json_encode($_SESSION['restaurant_name'] ?? '', JSON_HEX_TAG | JSON_HEX_AMP); ?>;
     // Whether this restaurant carries "Powered by RestroGrow" (Super Admin only - config/branding.php)
     window.rgBranding = <?php require_once __DIR__ . '/../config/branding.php'; echo brandingShow(getConnection(), (string)$restaurant_id) ? 'true' : 'false'; ?>;
         window.serviceChargePercent = <?php echo json_encode($bill_rule['service_percent']); ?>;

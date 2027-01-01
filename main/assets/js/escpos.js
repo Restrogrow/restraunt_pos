@@ -396,7 +396,12 @@
       p.bold(false);
       dash();
     }
-    if (o.bar) { p.align('center').bold(true).doubleHeight(true).line('BAR ORDER TICKET').doubleHeight(false).bold(false); dash(); }
+    // What the ticket is. The bar's has always said so; the kitchen's said nothing at all and
+    // opened straight at "KOT No:", so a cook holding one had only the three letters to go by.
+    p.align('center').bold(true).doubleHeight(true)
+      .line(o.bar ? 'BAR ORDER TICKET' : 'KITCHEN ORDER TICKET')
+      .doubleHeight(false).bold(false);
+    dash();
     p.align('left');
     if (o.kotNumber) { p.bold(true).line((o.bar ? 'BOT' : 'KOT') + ' No: ' + o.kotNumber).bold(false); }
     p.line('Date: ' + fmtBillDateTime(o.createdAt));
