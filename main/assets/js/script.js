@@ -10031,7 +10031,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
 
       ${billLoyaltyLine(payResult) ? `<div style="margin-top:10px;padding:8px;border:1px dashed #059669;text-align:center;font-size:12px;font-weight:700;color:#065f46;">${escapeHtml(billLoyaltyLine(payResult))}</div>` : ''}
-      ${restaurantInfo.business_qr_code_path ? `<div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;"><div style="font-size:9px;color:#6b7280;margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Scan to Pay</div><img src="${window.rgQrUrl(restaurantInfo.business_qr_code_path, restaurantInfo.user_id || '')}" alt="Payment QR" style="max-width:100px;max-height:100px;object-fit:contain;border:1px solid #e5e7eb;padding:4px;background:#fff;" onerror="this.style.display='none';"></div>` : ''}
+      ${restaurantInfo.business_qr_code_path ? `<div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;"><div style="font-size:9px;color:#6b7280;margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Scan to Pay</div><img src="${window.rgQrUrl(restaurantInfo.business_qr_code_path, restaurantInfo.user_id || '')}" alt="Payment QR" style="max-width:150px;max-height:150px;object-fit:contain;border:1px solid #e5e7eb;padding:4px;background:#fff;" onerror="this.style.display='none';"></div>` : ''}
       <div class="footer">
         <div class="footer-text">${window.rgBillFooterNote('Thank you!')}</div>
         ${window.rgBranding === false ? "" : `<div class="footer-text">Powered by Restro Grow</div>`}
@@ -11448,7 +11448,11 @@ window.rgReceiptImages = async function (restaurantInfo, widthMM, opts) {
   try {
     if (opts.qr !== false && restaurantInfo && restaurantInfo.business_qr_code_path) {
       var uid = restaurantInfo.user_id || restaurantInfo.id || '';
-      out.qrRaster = await window.rgImageUrlToRaster(window.rgQrUrl(restaurantInfo.business_qr_code_path, uid), 192, 190);
+      // 320 dots, not 192. A payment QR carrying a full NepalQR or UPI string is a dense grid,
+      // and at 192 its squares land on too few dots to survive the printer's one-bit threshold -
+      // checked against all twenty restaurants that have uploaded one, and half of their codes
+      // came off the paper unreadable. 320 still leaves a margin on a 58mm roll (384 dots).
+      out.qrRaster = await window.rgImageUrlToRaster(window.rgQrUrl(restaurantInfo.business_qr_code_path, uid), 320, 190);
     }
   } catch (e) { /* QR is optional */ }
   return out;
@@ -12891,7 +12895,7 @@ window.printOrder = async function(orderId, preset, opts) {
       businessQRHtml = `
         <div style="margin-top:12px; padding-top:12px; border-top:1px dashed #d1d5db; text-align:center;">
           <div style="font-size:9px; color:#6b7280; margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:1px;">Scan to Pay</div>
-          <img src="${qrCodeUrl}" alt="Payment QR" style="max-width:100px; max-height:100px; object-fit:contain; border:1px solid #e5e7eb; padding:4px; background:#fff;" onerror="this.style.display='none';">
+          <img src="${qrCodeUrl}" alt="Payment QR" style="max-width:150px; max-height:150px; object-fit:contain; border:1px solid #e5e7eb; padding:4px; background:#fff;" onerror="this.style.display='none';">
         </div>
       `;
     }
