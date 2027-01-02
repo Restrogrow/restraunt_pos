@@ -11416,12 +11416,24 @@ window.getThermalReceiptCSS = function (widthMMOverride) {
     ? widthMMOverride
     : window.getPrinterSettings().widthMM;
   var contentMM = widthMM - 4; // printable area after a small safety margin
-  var baseFontPx = widthMM === 58 ? 11 : 12;
+  // Every receipt template is authored against the 58mm sheet: its logo (70px),
+  // payment QR (150px) and three dozen font-size declarations are hardcoded
+  // pixels. Widening the body alone therefore produced a 58mm-sized bill adrift
+  // in the middle of an 80mm roll - the logo fell from 34% of the paper to 24%
+  // and nothing else grew at all, which is exactly what restaurants on 80mm
+  // were calling a bad print. So keep laying the receipt out at 58mm and scale
+  // the finished thing up instead: zoom is applied during layout, so the page
+  // height Chrome reports stays correct and logo, headings, body text, rules
+  // and spacing all grow together. The result is the approved 58mm design,
+  // just bigger. 58mm itself is untouched (scale is exactly 1).
+  var designMM = 54;  // the 58mm content width these templates assume
+  var scale = contentMM / designMM;
+  var baseFontPx = 11;
   return (
     '@media print { @page { size: ' + widthMM + 'mm auto; margin: 0; } body { margin:0; padding:0; } }' +
     '* { margin:0; padding:0; box-sizing:border-box; }' +
     'html, body { background:#fff; }' +
-    'body { font-family: "Courier New", Courier, monospace; width:' + contentMM + 'mm; max-width:' + contentMM + 'mm; margin:0; padding:2mm; color:#111827; font-size:' + baseFontPx + 'px; }' +
+    'body { font-family: "Courier New", Courier, monospace; width:' + designMM + 'mm; max-width:' + designMM + 'mm; margin:0; padding:2mm; color:#111827; font-size:' + baseFontPx + 'px;' + (scale === 1 ? '' : ' zoom:' + scale.toFixed(4) + ';') + ' }' +
     // Thermal heads reproduce solid black reliably but wash out light
     // greys/tints, so force pure black text and flat white fills when the
     // job actually goes to a printer (on-screen preview keeps its colors).
