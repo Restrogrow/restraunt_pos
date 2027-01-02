@@ -670,17 +670,6 @@
     if (typeof document === 'undefined') return null;
     widthMM = widthMM === 58 ? 58 : 80;
     var width = charWidth || (widthMM === 58 ? 32 : 48);
-    // An 80mm roll gives 48 columns, and mirroring the preview across all of them parks every
-    // value about 28 blank characters from its label: the subtotal, the total and each row's
-    // qty/rate drift off to the far edge and stop reading as rows at all. The 58mm bill is the
-    // same design in 32 columns where those gaps are short - and 58mm is the one restaurants
-    // keep telling us prints well. getThermalReceiptCSS now lays every bill out at 58mm and
-    // scales it up, so a wide preview is proportionally that same bill; set it in those same 32
-    // columns and centre the block on the paper. Byte-for-byte the 58mm print, even margins,
-    // and not one extra line of paper.
-    var indent = 0;
-    if (width > 40) { indent = (width - 32) >> 1; width = 32; }
-    var pad = indent ? ' '.repeat(indent) : '';
     var dotWidth = widthMM === 58 ? 384 : 576;
     var cssWidth = Math.round(widthMM * 96 / 25.4);
     var frame = document.createElement('iframe');
@@ -790,7 +779,7 @@
       sawUnprintable = false;
       p.init();
       var lastRuleY = -99, lastKind = '', lastBottom = null;
-      var emitRule = function (ch) { p.align('left').line(pad + ch.repeat(width)); };
+      var emitRule = function (ch) { p.align('left').line(ch.repeat(width)); };
       var place = function (L, w) {
         // runs into columns: right edge → right, middle → centred, else where the preview starts it
         var cells = L.runs.map(function (r) {
@@ -835,18 +824,16 @@
         var single = L.runs.length === 1 ? toAscii(L.runs[0].t) : null;
         if (L.big && single && single.length <= Math.floor(width / 2)) {
           var centred = L.runs[0].al === 'center' || Math.abs((L.runs[0].x1 + L.runs[0].x2) / 2 - mid) <= cpx * 1.5;
-          p.align(centred ? 'center' : 'left').bold(true).size(true).line(centred ? single : pad + single).size(false).bold(false).align('left');
+          p.align(centred ? 'center' : 'left').bold(true).size(true).line(single).size(false).bold(false).align('left');
         } else {
           var cells = place(L, width);
-          if (cells && indent) cells.forEach(function (c) { c.s += indent; });
           if (L.big) p.bold(true).doubleHeight(true);
           if (!cells) {
             // one line can't hold it: wrap the words like the preview does
             var all = L.runs.map(function (r) { return r.t; }).join(' ');
-            var wal = L.runs[0].al === 'center' ? 'center' : L.runs[0].al === 'right' ? 'right' : 'left';
-            p.align(wal);
+            p.align(L.runs[0].al === 'center' ? 'center' : L.runs[0].al === 'right' ? 'right' : 'left');
             if (L.runs.every(function (r) { return r.bold; })) p.bold(true);
-            wrapText(all, width).forEach(function (l) { p.line(wal === 'left' ? pad + l : l); });
+            wrapText(all, width).forEach(function (l) { p.line(l); });
             p.bold(false).align('left');
           } else {
             var pos = 0;

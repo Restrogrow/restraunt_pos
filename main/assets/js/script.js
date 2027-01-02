@@ -9918,25 +9918,25 @@ document.addEventListener("DOMContentLoaded", () => {
       const rate = (window.posLineTotal(it) / (it.quantity || 1)).toFixed(2);
       const amt = currency + window.posLineTotal(it).toFixed(2);
       const plain = String(it.name || '') + (it.variationName ? ' (' + it.variationName + ')' : '');
-      if (plain.length > 9) {
+      if (plain.length > window.rgBillNameLimit(9, 19)) {
         return `
       <tr>
         <td colspan="4" style="padding:6px 0 0;font-size:13px;word-break:break-word;overflow-wrap:anywhere;">${nm}${extras}</td>
       </tr>
       <tr>
         <td style="padding:0 0 6px;${edge}"></td>
-        <td style="padding:0 0 6px;${edge}font-size:13px;text-align:center;width:10%;">${it.quantity}</td>
-        <td style="padding:0 0 6px 4px;${edge}font-size:12px;text-align:right;width:21%;">${rate}</td>
-        <td style="padding:0 0 6px 4px;${edge}font-size:13px;text-align:right;width:27%;">${amt}</td>
+        <td style="padding:0 0 6px;${edge}font-size:13px;text-align:center;width:${window.rgBillCols().qty}%;">${it.quantity}</td>
+        <td style="padding:0 0 6px 4px;${edge}font-size:12px;text-align:right;width:${window.rgBillCols().rate}%;">${rate}</td>
+        <td style="padding:0 0 6px 4px;${edge}font-size:13px;text-align:right;width:${window.rgBillCols().total}%;">${amt}</td>
       </tr>
     `;
       }
       return `
       <tr>
         <td style="padding:6px 0;${edge}font-size:13px;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;">${nm}${extras}</td>
-        <td style="padding:6px 0;${edge}font-size:13px;vertical-align:top;text-align:center;width:10%;">${it.quantity}</td>
-        <td style="padding:6px 0 6px 4px;${edge}font-size:12px;vertical-align:top;text-align:right;width:21%;">${rate}</td>
-        <td style="padding:6px 0 6px 4px;${edge}font-size:13px;vertical-align:top;text-align:right;width:27%;">${amt}</td>
+        <td style="padding:6px 0;${edge}font-size:13px;vertical-align:top;text-align:center;width:${window.rgBillCols().qty}%;">${it.quantity}</td>
+        <td style="padding:6px 0 6px 4px;${edge}font-size:12px;vertical-align:top;text-align:right;width:${window.rgBillCols().rate}%;">${rate}</td>
+        <td style="padding:6px 0 6px 4px;${edge}font-size:13px;vertical-align:top;text-align:right;width:${window.rgBillCols().total}%;">${amt}</td>
       </tr>
     `;
     }).join('');
@@ -9948,7 +9948,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (restaurantInfo.logo && (window.rgBill || {}).show_logo !== false) {
       let logoPath;
       logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id);
-      logoHtml = `<img src="${logoPath}" alt="Logo" style="max-width:70px;max-height:70px;object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none';">`;
+      logoHtml = `<img src="${logoPath}" alt="Logo" class="rg-bill-logo" style="object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none';">`;
     }
 
     // every method that took money (eSewa, Khalti, a custom one…), not only Cash / UPI / Card
@@ -10010,7 +10010,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
 
       <table>
-        <thead><tr><th style="text-align:left;">Item</th><th style="text-align:center; width:10%;">Qty</th><th style="text-align:right; width:21%;">Rate</th><th style="text-align:right; width:27%;">Amt</th></tr></thead>
+        <thead><tr><th style="text-align:left;">Item</th><th style="text-align:center; width:${window.rgBillCols().qty}%;">Qty</th><th style="text-align:right; width:${window.rgBillCols().rate}%;">Rate</th><th style="text-align:right; width:${window.rgBillCols().total}%;">Amt</th></tr></thead>
         <tbody>${itemsHtml}</tbody>
       </table>
 
@@ -10031,7 +10031,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
 
       ${billLoyaltyLine(payResult) ? `<div style="margin-top:10px;padding:8px;border:1px dashed #059669;text-align:center;font-size:12px;font-weight:700;color:#065f46;">${escapeHtml(billLoyaltyLine(payResult))}</div>` : ''}
-      ${restaurantInfo.business_qr_code_path ? `<div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;"><div style="font-size:9px;color:#6b7280;margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Scan to Pay</div><img src="${window.rgQrUrl(restaurantInfo.business_qr_code_path, restaurantInfo.user_id || '')}" alt="Payment QR" style="max-width:150px;max-height:150px;object-fit:contain;border:1px solid #e5e7eb;padding:4px;background:#fff;" onerror="this.style.display='none';"></div>` : ''}
+      ${restaurantInfo.business_qr_code_path ? `<div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;"><div style="font-size:9px;color:#6b7280;margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:1px;">Scan to Pay</div><img src="${window.rgQrUrl(restaurantInfo.business_qr_code_path, restaurantInfo.user_id || '')}" alt="Payment QR" class="rg-bill-qr" style="object-fit:contain;border:1px solid #e5e7eb;padding:4px;background:#fff;" onerror="this.style.display='none';"></div>` : ''}
       <div class="footer">
         <div class="footer-text">${window.rgBillFooterNote('Thank you!')}</div>
         ${window.rgBranding === false ? "" : `<div class="footer-text">Powered by Restro Grow</div>`}
@@ -11402,6 +11402,36 @@ window.printerModeLabel = function (mode) {
 
 // Character width of a monospace thermal font per paper size (Font A, the
 // default on essentially every 58mm/80mm ESC/POS printer).
+// How many characters of a dish name fit beside the figures before the name has to take a line
+// of its own. Both limits are measured in the real preview with the widest character there is,
+// then backed off three to leave room for a proportional name; the 58mm numbers the callers
+// pass are the ones that were already there, and they reproduce exactly.
+//
+// A wider roll holds far more than its extra width suggests - 24 characters against 13, not the
+// 18 that scaling by paper width would give. The qty, rate and amount columns are a share of the
+// table, but what they hold is a hardcoded px font, so widening the paper hands almost all of the
+// new room to the name. Scaling the 58mm limit by 76/54 would have kept on breaking names like
+// "Plain Steam Rice" onto a line of their own and orphaning the figures below them, which is the
+// 80mm bill restaurants were calling unreadable.
+// How the item table divides the paper. The figures in the qty, rate and amount columns are a
+// hardcoded px font, so they need about the same millimetres whatever the roll is - roughly 150
+// of the 204 pixels a 58mm bill has to give. Holding all five columns at the 58mm percentages
+// therefore handed an 80mm roll's extra width to the numbers, which had no use for it: the rate
+// and amount columns came out mostly blank and carried their figures far away from the item they
+// belonged to, while the name stayed pinned at 30% and kept wrapping or spilling onto a line of
+// its own. Give the surplus to the name instead and a wide bill reads as rows again. The 58mm
+// split is the one that was already there, to the percent.
+window.rgBillCols = function () {
+  var w = window.getPrinterSettings ? window.getPrinterSettings().widthMM : 80;
+  return w === 58 ? { idx: 8, item: 30, qty: 10, rate: 25, total: 27 }
+                  : { idx: 6, item: 48, qty: 8, rate: 18, total: 20 };
+};
+
+window.rgBillNameLimit = function (at58, at80) {
+  var w = window.getPrinterSettings ? window.getPrinterSettings().widthMM : 80;
+  return w === 58 ? at58 : at80;
+};
+
 window.getPrinterCharWidth = function (widthMM) {
   return widthMM === 58 ? 32 : 48;
 };
@@ -11416,24 +11446,21 @@ window.getThermalReceiptCSS = function (widthMMOverride) {
     ? widthMMOverride
     : window.getPrinterSettings().widthMM;
   var contentMM = widthMM - 4; // printable area after a small safety margin
-  // Every receipt template is authored against the 58mm sheet: its logo (70px),
-  // payment QR (150px) and three dozen font-size declarations are hardcoded
-  // pixels. Widening the body alone therefore produced a 58mm-sized bill adrift
-  // in the middle of an 80mm roll - the logo fell from 34% of the paper to 24%
-  // and nothing else grew at all, which is exactly what restaurants on 80mm
-  // were calling a bad print. So keep laying the receipt out at 58mm and scale
-  // the finished thing up instead: zoom is applied during layout, so the page
-  // height Chrome reports stays correct and logo, headings, body text, rules
-  // and spacing all grow together. The result is the approved 58mm design,
-  // just bigger. 58mm itself is untouched (scale is exactly 1).
-  var designMM = 54;  // the 58mm content width these templates assume
-  var scale = contentMM / designMM;
-  var baseFontPx = 11;
+  var baseFontPx = widthMM === 58 ? 11 : 12;
+  // The logo and the payment QR were hardcoded pixels, so on an 80mm roll they stayed the size
+  // they had been drawn for 58mm: the logo fell from a third of the paper to under a quarter and
+  // the bill looked adrift on the wider sheet. Size them from the paper instead, so they keep the
+  // same share of it at every width. At 58mm these still work out to the 70px and 150px they were.
+  var contentPx = contentMM * 96 / 25.4;
+  var logoPx = Math.round(contentPx * 0.343);
+  var qrPx = Math.round(contentPx * 0.735);
   return (
     '@media print { @page { size: ' + widthMM + 'mm auto; margin: 0; } body { margin:0; padding:0; } }' +
     '* { margin:0; padding:0; box-sizing:border-box; }' +
     'html, body { background:#fff; }' +
-    'body { font-family: "Courier New", Courier, monospace; width:' + designMM + 'mm; max-width:' + designMM + 'mm; margin:0; padding:2mm; color:#111827; font-size:' + baseFontPx + 'px;' + (scale === 1 ? '' : ' zoom:' + scale.toFixed(4) + ';') + ' }' +
+    'body { font-family: "Courier New", Courier, monospace; width:' + contentMM + 'mm; max-width:' + contentMM + 'mm; margin:0; padding:2mm; color:#111827; font-size:' + baseFontPx + 'px; }' +
+    'img.rg-bill-logo { max-width:' + logoPx + 'px; max-height:' + logoPx + 'px; }' +
+    'img.rg-bill-qr { max-width:' + qrPx + 'px; max-height:' + qrPx + 'px; }' +
     // Thermal heads reproduce solid black reliably but wash out light
     // greys/tints, so force pure black text and flat white fills when the
     // job actually goes to a printer (on-screen preview keeps its colors).
@@ -12485,7 +12512,7 @@ window.printKOT = async function(kotId, onClose, opts) {
     if (restaurantInfo.logo) {
       let logoPath;
       logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id || restaurantInfo.id || '');
-      logoHtml = `<img src="${logoPath}" alt="Logo" style="max-width:70px; max-height:70px; object-fit:contain; margin-bottom:6px;" onerror="this.style.display='none';">`;
+      logoHtml = `<img src="${logoPath}" alt="Logo" class="rg-bill-logo" style="object-fit:contain; margin-bottom:6px;" onerror="this.style.display='none';">`;
     }
 
     const itemsCount = (kot.items || []).length;
@@ -12873,7 +12900,7 @@ window.printOrder = async function(orderId, preset, opts) {
       // figures under it in their usual columns. It reads as one item, and the bill is no longer
       // overall: the lines saved by not wrapping pay for the line it takes. A short name is
       // untouched and still prints as a single row.
-      if (itemName.length > 10) {
+      if (itemName.length > window.rgBillNameLimit(10, 21)) {
         return `
         <tr>
           <td colspan="5" style="padding:5px 2px 0; font-size:12px; font-weight:600; color:#111827;">${idx + 1}. ${itemName}${itemNote}</td>
@@ -12910,7 +12937,7 @@ window.printOrder = async function(orderId, preset, opts) {
     if (restaurantInfo.logo && (window.rgBill || {}).show_logo !== false) {
       let logoPath;
       logoPath = window.rgLogoUrl(restaurantInfo.logo, restaurantInfo.user_id || restaurantInfo.id || '');
-      logoHtml = `<img src="${logoPath}" alt="Logo" style="max-width:70px; max-height:70px; object-fit:contain; margin-bottom:6px;" onerror="this.style.display='none';">`;
+      logoHtml = `<img src="${logoPath}" alt="Logo" class="rg-bill-logo" style="object-fit:contain; margin-bottom:6px;" onerror="this.style.display='none';">`;
     }
     
     // Payment method display
@@ -12925,7 +12952,7 @@ window.printOrder = async function(orderId, preset, opts) {
       businessQRHtml = `
         <div style="margin-top:12px; padding-top:12px; border-top:1px dashed #d1d5db; text-align:center;">
           <div style="font-size:9px; color:#6b7280; margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:1px;">Scan to Pay</div>
-          <img src="${qrCodeUrl}" alt="Payment QR" style="max-width:150px; max-height:150px; object-fit:contain; border:1px solid #e5e7eb; padding:4px; background:#fff;" onerror="this.style.display='none';">
+          <img src="${qrCodeUrl}" alt="Payment QR" class="rg-bill-qr" style="object-fit:contain; border:1px solid #e5e7eb; padding:4px; background:#fff;" onerror="this.style.display='none';">
         </div>
       `;
     }
@@ -12951,11 +12978,11 @@ window.printOrder = async function(orderId, preset, opts) {
            layout makes the columns share the width they are given instead of demanding their own. */
         .items-tbl { width:100%; table-layout:fixed; border-collapse:collapse; }
         .items-tbl th { font-size:9px; font-weight:700; text-transform:uppercase; padding:4px 2px; border-bottom:2px solid #111827; color:#111827; letter-spacing:0.5px; }
-        .items-tbl th.col-idx { width:8%; text-align:center; color:#6b7280; }
-        .items-tbl th.col-item { width:30%; text-align:left; }
-        .items-tbl th.col-qty { width:10%; text-align:center; }
-        .items-tbl th.col-rate { width:25%; text-align:right; }
-        .items-tbl th.col-total { width:27%; text-align:right; }
+        .items-tbl th.col-idx { width:${window.rgBillCols().idx}%; text-align:center; color:#6b7280; }
+        .items-tbl th.col-item { width:${window.rgBillCols().item}%; text-align:left; }
+        .items-tbl th.col-qty { width:${window.rgBillCols().qty}%; text-align:center; }
+        .items-tbl th.col-rate { width:${window.rgBillCols().rate}%; text-align:right; }
+        .items-tbl th.col-total { width:${window.rgBillCols().total}%; text-align:right; }
         .items-tbl td { vertical-align:top; overflow-wrap:break-word; word-break:break-word; }
         .items-tbl tbody tr:last-child td { border-bottom:1px dashed #d1d5db; }
         .sep-line { border:none; border-top:1px dashed #9ca3af; margin:4px 0; }
